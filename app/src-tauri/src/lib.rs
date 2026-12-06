@@ -575,6 +575,14 @@ pub fn run() {
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             let cache = app.path().app_cache_dir()?;
+            // Temporary files (OCR, page images) go in the app's own cache:
+            // the system temp folder is not writable on Android.
+            let tmp = cache.join("tmp");
+            let _ = std::fs::remove_dir_all(&tmp);
+            std::fs::create_dir_all(&tmp)?;
+            std::env::set_var("TMPDIR", &tmp);
+            std::env::set_var("TMP", &tmp);
+            std::env::set_var("TEMP", &tmp);
             // Copies made for sharing are only needed for a moment: clear them at start.
             // The Android share sheet also leaves a copy in the cache root.
             let _ = std::fs::remove_dir_all(cache.join("share"));
