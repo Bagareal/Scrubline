@@ -108,6 +108,9 @@ jobs:
         run: |
           npm ci
           npx tauri android init --ci
+          # init writes Tauri's default launcher icons: use ours instead.
+          cp -r src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
+          find src-tauri/gen/android/app/src/main/res -name "ic_launcher*.webp" -delete
           npx tauri android build --apk --target aarch64 --target armv7
       - name: Sign APK
         env:
