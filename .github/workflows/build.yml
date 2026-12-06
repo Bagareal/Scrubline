@@ -20,7 +20,7 @@ jobs:
             name: windows-x64
           - os: macos-latest
             name: macos-arm64
-          - os: macos-13
+          - os: macos-15-intel
             name: macos-x64
     runs-on: ${{ matrix.os }}
     env:
@@ -95,7 +95,12 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "build-tools;35.0.0" "platforms;android-35" "platform-tools"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          # MuPDF's Rust bindings are generated with clang: point it at the NDK headers, not the runner's.
+          SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--sysroot=$SYSROOT" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_armv7_linux_androideabi=--sysroot=$SYSROOT" >> "$GITHUB_ENV"
       - name: OCR language files
         run: ./scripts/fetch-tessdata.sh
       - name: Build APK
