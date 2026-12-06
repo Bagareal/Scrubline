@@ -1,0 +1,33 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev clang tesseract-ocr-eng tesseract-ocr-ita tesseract-ocr-fra
+      - name: OCR language files
+        run: ./scripts/fetch-tessdata.sh
+      - name: Engine and storage tests
+        env:
+          SCRUBLINE_TESSDATA: /usr/share/tesseract-ocr/5/tessdata
+        run: cargo test -p scrubline-core -p scrubline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Frontend check
+        working-directory: app
+        run: |
+          npm ci
+          npm run check
+          npm run build

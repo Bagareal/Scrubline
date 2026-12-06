@@ -1,0 +1,144 @@
+name: Build
+
+# Run by hand (Actions > Build > Run workflow) or by pushing a tag like v0.1.0.
+# A tag also creates a draft release with every file attached.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            name: linux-x64
+          - os: windows-latest
+            name: windows-x64
+          - os: macos-latest
+            name: macos-arm64
+          - os: macos-13
+            name: macos-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf clang
+      - name: OCR language files
+        shell: bash
+        run: ./scripts/fetch-tessdata.sh
+      - name: Build
+        working-directory: app
+        shell: bash
+        run: |
+          npm ci
+          npx tauri build
+      - name: Collect files
+        shell: bash
+        run: |
+          mkdir -p out
+          B=target/release/bundle
+          case "${{ matrix.name }}" in
+            linux-*)
+              cp $B/deb/*.deb $B/rpm/*.rpm $B/appimage/*.AppImage out/ ;;
+            windows-*)
+              cp $B/msi/*.msi $B/nsis/*.exe out/
+              # Portable: the program alone, no installation (needs WebView2, built into Windows 10/11).
+              cp target/release/scrubline.exe "out/Scrubline-portable-${{ matrix.name }}.exe" ;;
+            macos-*)
+              for f in $B/dmg/*.dmg; do cp "$f" "out/$(basename "$f" .dmg)-${{ matrix.name }}.dmg"; done
+              # Portable: the app itself in a zip, runs from any folder.
+              (cd $B/macos && ditto -c -k --keepParent Scrubline.app "$GITHUB_WORKSPACE/out/Scrubline-portable-${{ matrix.name }}.zip") ;;
+          esac
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scrubline-${{ matrix.name }}
+          path: out/*
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Android NDK
+        run: |
+          sdkmanager "ndk;27.2.12479018" "build-tools;35.0.0" "platforms;android-35"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: OCR language files
+        run: ./scripts/fetch-tessdata.sh
+      - name: Build APK
+        working-directory: app
+        run: |
+          npm ci
+          npx tauri android init --ci
+          npx tauri android build --apk --target aarch64 --target armv7
+      - name: Sign APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          BT="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+          else
+            # No signing key in the repo secrets yet: sign with a throwaway key
+            # so the APK installs. Updates will need the real key.
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set, using a temporary key"
+            KEYSTORE_PASSWORD=temporary; KEY_ALIAS=scrubline
+            keytool -genkeypair -keystore release.jks -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Scrubline"
+          fi
+          mkdir -p out
+          APK=$(find app/src-tauri/gen/android -name "*-release-unsigned.apk" | head -1)
+          "$BT/zipalign" -f -p 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks release.jks --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \
+            --out out/Scrubline-android.apk aligned.apk
+          "$BT/apksigner" verify out/Scrubline-android.apk
+          rm -f release.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scrubline-android
+          path: out/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: files/*
