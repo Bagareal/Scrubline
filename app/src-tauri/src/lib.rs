@@ -27,13 +27,46 @@ struct Session {
 }
 
 struct AppState {
-    store: Mutex<Store>,
+    /// Filled by a background thread at start (key derivation and OCR files
+    /// take a moment on phones); commands wait or report "starting".
+    store: Mutex<Option<Store>>,
+    init_error: Mutex<Option<String>>,
     sessions: Mutex<HashMap<String, Session>>,
     tessdata: PathBuf,
     cache: PathBuf,
 }
 
 type CmdResult<T> = Result<T, String>;
+
+struct StoreGuard<'a>(std::sync::MutexGuard<'a, Option<Store>>);
+
+impl std::ops::Deref for StoreGuard<'_> {
+    type Target = Store;
+    fn deref(&self) -> &Store {
+        self.0.as_ref().expect("checked when the guard was made")
+    }
+}
+
+impl std::ops::DerefMut for StoreGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Store {
+        self.0.as_mut().expect("checked when the guard was made")
+    }
+}
+
+impl AppState {
+    fn store(&self) -> CmdResult<StoreGuard<'_>> {
+        let guard = self.store.lock().unwrap();
+        if guard.is_none() {
+            return Err(self
+                .init_error
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| "starting".into()));
+        }
+        Ok(StoreGuard(guard))
+    }
+}
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -88,9 +121,18 @@ struct AppInfo {
     platform: &'static str,
 }
 
+/// First call of the interface: waits until the start-up work is done.
 #[tauri::command]
-fn app_info(state: State<'_, AppState>) -> AppInfo {
-    let store = state.store.lock().unwrap();
+async fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
+    for _ in 0..600 {
+        let ready =
+            state.store.lock().unwrap().is_some() || state.init_error.lock().unwrap().is_some();
+        if ready {
+            break;
+        }
+        tokio_sleep(100).await;
+    }
+    let store = state.store()?;
     let platform = if cfg!(target_os = "android") {
         "android"
     } else if cfg!(target_os = "macos") {
@@ -100,42 +142,51 @@ fn app_info(state: State<'_, AppState>) -> AppInfo {
     } else {
         "linux"
     };
-    AppInfo {
+    Ok(AppInfo {
         unlocked: store.is_unlocked(),
         prefs: store.prefs(),
         platform,
-    }
+    })
+}
+
+async fn tokio_sleep(ms: u64) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        std::thread::sleep(std::time::Duration::from_millis(ms))
+    })
+    .await;
 }
 
 #[tauri::command]
 fn unlock(state: State<'_, AppState>, pin: String) -> CmdResult<()> {
-    state.store.lock().unwrap().unlock(&pin).map_err(err)
+    state.store()?.unlock(&pin).map_err(err)
 }
 
 #[tauri::command]
 fn unlock_biometric(state: State<'_, AppState>) -> CmdResult<()> {
-    state.store.lock().unwrap().unlock_biometric().map_err(err)
+    state.store()?.unlock_biometric().map_err(err)
 }
 
 #[tauri::command]
 fn lock(state: State<'_, AppState>) {
     state.sessions.lock().unwrap().clear();
-    state.store.lock().unwrap().lock();
+    if let Ok(mut store) = state.store() {
+        store.lock();
+    }
 }
 
 #[tauri::command]
 fn set_pin(state: State<'_, AppState>, pin: String) -> CmdResult<()> {
-    state.store.lock().unwrap().set_pin(&pin).map_err(err)
+    state.store()?.set_pin(&pin).map_err(err)
 }
 
 #[tauri::command]
 fn set_biometric(state: State<'_, AppState>, on: bool) -> CmdResult<()> {
-    state.store.lock().unwrap().set_biometric(on).map_err(err)
+    state.store()?.set_biometric(on).map_err(err)
 }
 
 #[tauri::command]
 fn set_language(state: State<'_, AppState>, language: String) -> CmdResult<()> {
-    let store = state.store.lock().unwrap();
+    let store = state.store()?;
     let mut prefs = store.prefs();
     prefs.language = language;
     store.save_prefs(&prefs).map_err(err)
@@ -143,17 +194,12 @@ fn set_language(state: State<'_, AppState>, language: String) -> CmdResult<()> {
 
 #[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> CmdResult<Settings> {
-    state.store.lock().unwrap().settings().map_err(err)
+    state.store()?.settings().map_err(err)
 }
 
 #[tauri::command]
 fn save_settings(state: State<'_, AppState>, settings: Settings) -> CmdResult<()> {
-    state
-        .store
-        .lock()
-        .unwrap()
-        .save_settings(&settings)
-        .map_err(err)
+    state.store()?.save_settings(&settings).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -166,7 +212,7 @@ struct Opened {
 }
 
 fn scan_options(state: &AppState) -> CmdResult<ScanOptions> {
-    let settings = state.store.lock().unwrap().settings().map_err(err)?;
+    let settings = state.store()?.settings().map_err(err)?;
     Ok(ScanOptions {
         rules: settings.rules,
         auto: settings.auto,
@@ -376,12 +422,7 @@ async fn finalize(
         source,
         size: 0,
     };
-    let entry = state
-        .store
-        .lock()
-        .unwrap()
-        .add_document(entry, &out.pdf)
-        .map_err(err)?;
+    let entry = state.store()?.add_document(entry, &out.pdf).map_err(err)?;
     state.sessions.lock().unwrap().remove(&session);
     Ok(Finalized {
         entry: Some(entry),
@@ -396,17 +437,17 @@ fn close_session(state: State<'_, AppState>, session: String) {
 
 #[tauri::command]
 fn library_list(state: State<'_, AppState>) -> CmdResult<Vec<Entry>> {
-    state.store.lock().unwrap().index().map_err(err)
+    state.store()?.index().map_err(err)
 }
 
 #[tauri::command]
 fn library_rename(state: State<'_, AppState>, id: String, name: String) -> CmdResult<()> {
-    state.store.lock().unwrap().rename(&id, &name).map_err(err)
+    state.store()?.rename(&id, &name).map_err(err)
 }
 
 #[tauri::command]
 fn library_delete(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    state.store.lock().unwrap().delete(&id).map_err(err)
+    state.store()?.delete(&id).map_err(err)
 }
 
 /// File names written for sharing: letters, digits, spaces and `._-` only.
@@ -460,7 +501,7 @@ fn export_document(
     dest: Option<String>,
 ) -> CmdResult<String> {
     let (entry, pdf) = {
-        let store = state.store.lock().unwrap();
+        let store = state.store()?;
         let entry = store
             .index()
             .map_err(err)?
@@ -478,12 +519,7 @@ fn backup_export(
     password: String,
     dest: Option<String>,
 ) -> CmdResult<String> {
-    let bytes = state
-        .store
-        .lock()
-        .unwrap()
-        .export_backup(&password)
-        .map_err(err)?;
+    let bytes = state.store()?.export_backup(&password).map_err(err)?;
     write_out(&state, dest, "Scrubline backup.scrubline", &bytes)
 }
 
@@ -491,12 +527,7 @@ fn backup_export(
 fn backup_import(state: State<'_, AppState>, request: Request<'_>) -> CmdResult<usize> {
     let password = header(&request, "x-password");
     let bytes = body(&request)?;
-    state
-        .store
-        .lock()
-        .unwrap()
-        .import_backup(&bytes, &password)
-        .map_err(err)
+    state.store()?.import_backup(&bytes, &password).map_err(err)
 }
 
 #[tauri::command]
@@ -505,12 +536,7 @@ fn settings_export(
     password: String,
     dest: Option<String>,
 ) -> CmdResult<String> {
-    let bytes = state
-        .store
-        .lock()
-        .unwrap()
-        .export_settings(&password)
-        .map_err(err)?;
+    let bytes = state.store()?.export_settings(&password).map_err(err)?;
     write_out(&state, dest, "Scrubline word list.scrubline-words", &bytes)
 }
 
@@ -519,9 +545,7 @@ fn settings_import(state: State<'_, AppState>, request: Request<'_>) -> CmdResul
     let password = header(&request, "x-password");
     let bytes = body(&request)?;
     state
-        .store
-        .lock()
-        .unwrap()
+        .store()?
         .import_settings(&bytes, &password)
         .map_err(err)
 }
@@ -560,19 +584,35 @@ pub fn run() {
                 }
             }
             let tessdata = data.join("tessdata");
-            std::fs::create_dir_all(&tessdata)?;
-            for (lang, bytes) in TESSDATA {
-                let path = tessdata.join(format!("{lang}.traineddata"));
-                if std::fs::metadata(&path).map(|m| m.len() as usize).ok() != Some(bytes.len()) {
-                    std::fs::write(&path, bytes)?;
-                }
-            }
-            let store = Store::open(data.join("vault"))?;
             app.manage(AppState {
-                store: Mutex::new(store),
+                store: Mutex::new(None),
+                init_error: Mutex::new(None),
                 sessions: Mutex::new(HashMap::new()),
-                tessdata,
+                tessdata: tessdata.clone(),
                 cache,
+            });
+            // Slow start-up work off the main thread, so the window shows at once.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let state = handle.state::<AppState>();
+                let result = (|| -> Result<Store, Box<dyn std::error::Error>> {
+                    std::fs::create_dir_all(&tessdata)?;
+                    for (lang, bytes) in TESSDATA {
+                        let path = tessdata.join(format!("{lang}.traineddata"));
+                        if std::fs::metadata(&path).map(|m| m.len() as usize).ok()
+                            != Some(bytes.len())
+                        {
+                            std::fs::write(&path, bytes)?;
+                        }
+                    }
+                    Ok(Store::open(data.join("vault"))?)
+                })();
+                match result {
+                    Ok(store) => *state.store.lock().unwrap() = Some(store),
+                    Err(e) => {
+                        *state.init_error.lock().unwrap() = Some(format!("start-up failed: {e}"))
+                    }
+                }
             });
             Ok(())
         })
