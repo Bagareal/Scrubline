@@ -1,0 +1,18 @@
+[package]
+name = "scrubline-core"
+description = "Redaction engine for Scrubline: finds sensitive text and removes it from PDFs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+mupdf = { version = "0.8", default-features = false, features = ["html", "img", "tesseract", "base14-fonts"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+serde_json = "1"
