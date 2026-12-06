@@ -240,7 +240,19 @@ impl Store {
     }
 
     pub fn settings(&self) -> Result<Settings, StoreError> {
-        self.read_sealed("settings.bin")
+        let mut s: Settings = self.read_sealed("settings.bin")?;
+        // Older versions had separate Italian and French ID kinds, now one.
+        let before = s.auto.len();
+        let mut seen = Vec::new();
+        s.auto.retain(|k| {
+            let new = !seen.contains(k);
+            seen.push(*k);
+            new
+        });
+        if s.auto.len() != before && !s.auto.contains(&AutoKind::Address) {
+            s.auto.push(AutoKind::Address);
+        }
+        Ok(s)
     }
 
     pub fn save_settings(&self, s: &Settings) -> Result<(), StoreError> {

@@ -31,11 +31,30 @@ pub enum AutoKind {
     Phone,
     Iban,
     Card,
-    /// Italian codice fiscale.
-    ItTaxCode,
-    /// French numéro de sécurité sociale (NIR).
-    FrSocialSecurity,
+    /// Personal identification numbers: tax codes, social security numbers,
+    /// national ID numbers (IT, FR, US, ES, UK formats).
+    #[serde(alias = "it_tax_code", alias = "fr_social_security")]
+    PersonalId,
+    /// Street addresses, postal codes with city.
+    Address,
 }
+
+/// Street name and number (IT/ES/PT, FR, EN, DE styles), UK postcodes and
+/// "postal code + city".
+const ADDRESS_PATTERN: &str = concat!(
+    // Via Roma 12, Via Giuseppe Garibaldi, 15/A, Calle Mayor 3
+    r"(?i:\b(?:via|viale|piazza|piazzale|corso|largo|vicolo|strada|contrada|calle|avenida|avda|paseo|plaza|rua|travessa)\s+[\p{L}'.\-]+(?:\s+[\p{L}'.\-]+){0,3}\s*,?\s*(?:n\.?\s*|nº\s*)?\d{1,4}(?:\s?/\s?[A-Za-z]\b|[A-Za-z]\b|\s?bis\b)?)",
+    // 12 rue de la Paix, 4 bis avenue Foch
+    r"|(?i:\b\d{1,4}(?:\s?(?:bis|ter|quater))?,?\s+(?:rue|avenue|av\.?|boulevard|bd|chemin|impasse|allée|place|quai|route|cours|passage|square|rond-point)\s+[\p{L}'.\-]+(?:\s+[\p{L}'.\-]+){0,4})",
+    // 221B Baker Street, 10 Downing St
+    r"|(?i:\b\d{1,5}[A-Za-z]?\s+(?:[\p{L}'.\-]+\s+){1,3}(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd|court|ct|way|square|sq)\b)",
+    // Hauptstraße 5, Berliner Allee 12a
+    r"|(?i:\b[\p{L}\-]+(?:straße|strasse|str\.|weg|platz|allee|gasse)\s+\d{1,4}[a-z]?\b)",
+    // UK postcode: SW1A 1AA
+    r"|\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b",
+    // 75008 Paris, 20121 Milano
+    r"|\b\d{5}\s+\p{Lu}[\p{L}'\-]+(?:\s+\p{Lu}[\p{L}'\-]+){0,2}",
+);
 
 impl AutoKind {
     pub const ALL: [AutoKind; 6] = [
@@ -43,8 +62,8 @@ impl AutoKind {
         AutoKind::Phone,
         AutoKind::Iban,
         AutoKind::Card,
-        AutoKind::ItTaxCode,
-        AutoKind::FrSocialSecurity,
+        AutoKind::PersonalId,
+        AutoKind::Address,
     ];
 
     pub fn label(self) -> &'static str {
@@ -53,8 +72,8 @@ impl AutoKind {
             AutoKind::Phone => "PHONE",
             AutoKind::Iban => "IBAN",
             AutoKind::Card => "CARD",
-            AutoKind::ItTaxCode => "TAX_CODE",
-            AutoKind::FrSocialSecurity => "SOCIAL_SECURITY",
+            AutoKind::PersonalId => "ID_NUMBER",
+            AutoKind::Address => "ADDRESS",
         }
     }
 
@@ -80,14 +99,13 @@ impl AutoKind {
                 r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b",
             ),
             AutoKind::Card => (3, r"\b\d(?:[ \-]?\d){12,18}\b"),
-            AutoKind::ItTaxCode => (
+            AutoKind::PersonalId => (
                 4,
-                r"(?i)\b[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]\b",
+                // Italian codice fiscale, French NIR, US SSN, Spanish DNI/NIE,
+                // UK National Insurance number.
+                r"(?:(?i:\b[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]\b)|\b[12][ ]?\d{2}[ ]?(?:0[1-9]|1[0-2]|[2-9]\d)[ ]?(?:\d{2}|2A|2B)[ ]?\d{3}[ ]?\d{3}(?:[ ]?\d{2})?\b|\b\d{3}-\d{2}-\d{4}\b|\b\d{8}[A-Z]\b|\b[XYZ]\d{7}[A-Z]\b|\b[A-CEGHJ-PR-TW-Z]{2}[ ]?\d{2}[ ]?\d{2}[ ]?\d{2}[ ]?[A-D]\b)",
             ),
-            AutoKind::FrSocialSecurity => (
-                5,
-                r"\b[12][ ]?\d{2}[ ]?(?:0[1-9]|1[0-2]|[2-9]\d)[ ]?(?:\d{2}|2A|2B)[ ]?\d{3}[ ]?\d{3}(?:[ ]?\d{2})?\b",
-            ),
+            AutoKind::Address => (5, ADDRESS_PATTERN),
         };
         CELLS[idx].get_or_init(|| Regex::new(pattern).expect("valid built-in pattern"))
     }
@@ -99,9 +117,47 @@ impl AutoKind {
             AutoKind::Iban => iban_valid(found),
             AutoKind::Card => (13..=19).contains(&digits.len()) && luhn_valid(&digits),
             AutoKind::Phone => (9..=15).contains(&digits.len()),
+            AutoKind::PersonalId => spanish_id_ok(found),
+            AutoKind::Address => !looks_like_amount(found),
             _ => true,
         }
     }
+}
+
+/// Spanish DNI/NIE carry a check letter; every other format passes.
+fn spanish_id_ok(s: &str) -> bool {
+    const LETTERS: &[u8] = b"TRWAGMYFPDXBNJZSQVHLCKE";
+    let b = s.as_bytes();
+    let shape = |start: usize, digits: usize| {
+        b.len() == start + digits + 1 && b[start..start + digits].iter().all(u8::is_ascii_digit)
+    };
+    let number = if shape(0, 8) && b[8].is_ascii_uppercase() {
+        s[..8].parse::<u32>().ok()
+    } else if matches!(b.first(), Some(b'X' | b'Y' | b'Z')) && shape(1, 7) {
+        let prefix = match b[0] {
+            b'X' => 0,
+            b'Y' => 1,
+            _ => 2,
+        };
+        s[1..8].parse::<u32>().ok().map(|n| prefix * 10_000_000 + n)
+    } else {
+        return true;
+    };
+    match number {
+        Some(n) => LETTERS[(n % 23) as usize] == b[b.len() - 1],
+        None => false,
+    }
+}
+
+/// "10000 Euro" looks like "postal code + city" but is an amount.
+fn looks_like_amount(s: &str) -> bool {
+    let mut parts = s.split_whitespace();
+    let first_is_number = parts.next().is_some_and(|p| p.chars().all(|c| c.is_ascii_digit()));
+    let word = parts.next().unwrap_or("").to_lowercase();
+    first_is_number
+        && parts.next().is_none()
+        && ["euro", "euros", "eur", "usd", "dollars", "dollar", "gbp", "pounds", "chf", "kg", "km"]
+            .contains(&word.as_str())
 }
 
 fn iban_valid(s: &str) -> bool {
@@ -436,11 +492,35 @@ mod tests {
                 "CARD",
                 "PHONE",
                 "PHONE",
-                "TAX_CODE",
-                "SOCIAL_SECURITY"
+                "ID_NUMBER",
+                "ID_NUMBER"
             ],
             "{hits:#?}"
         );
+    }
+
+    #[test]
+    fn ids_and_addresses() {
+        let text = "SSN 078-05-1120, DNI 12345678Z, NIE X1234567L, wrong DNI 12345678A, \
+                    Via Giuseppe Garibaldi, 15/A, 20121 Milano; 12 rue de la Paix, 75002 Paris; \
+                    221B Baker Street; Hauptstraße 5; Via Roma 12; paid 10000 Euro";
+        let hits = find_hits(text, &[], &[AutoKind::PersonalId, AutoKind::Address], false);
+        let found: Vec<(&str, &str)> = hits.iter().map(|h| (h.kind.as_str(), h.text.as_str())).collect();
+        for want in [
+            ("ID_NUMBER", "078-05-1120"),
+            ("ID_NUMBER", "12345678Z"),
+            ("ADDRESS", "Via Giuseppe Garibaldi, 15/A"),
+            ("ADDRESS", "20121 Milano"),
+            ("ADDRESS", "12 rue de la Paix"),
+            ("ADDRESS", "75002 Paris"),
+            ("ADDRESS", "221B Baker Street"),
+            ("ADDRESS", "Hauptstraße 5"),
+            ("ADDRESS", "Via Roma 12"),
+        ] {
+            assert!(found.contains(&want), "missing {want:?} in {found:#?}");
+        }
+        assert!(!found.iter().any(|f| f.1 == "12345678A"), "{found:#?}");
+        assert!(!found.iter().any(|f| f.1.contains("Euro")), "{found:#?}");
     }
 
     #[test]

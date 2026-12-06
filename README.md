@@ -28,7 +28,7 @@ The builds are not signed with paid certificates, so on first launch Windows and
 
 ## What it does
 
-- Removes the words you choose (your word list) plus data found automatically: e-mail addresses, phone numbers, IBANs, card numbers, Italian tax codes (codice fiscale), French social security numbers.
+- Removes the words you choose (your word list) plus data found automatically: e-mail addresses, phone numbers, IBANs, card numbers, ID and tax numbers (for example codice fiscale, French social security number, US SSN, Spanish DNI), street addresses.
 - Writes a numbered label in place of each removed item, so an AI still understands the document: `PERSON_1`, `PERSON_2`, `EMAIL_1`, `IBAN_1`...
 - The same person always gets the same number across the whole document.
 - The rest of the text stays selectable.

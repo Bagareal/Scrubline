@@ -1,8 +1,8 @@
 // Typed wrappers around the Rust commands.
 import { invoke } from '@tauri-apps/api/core'
 
-export type AutoKind = 'email' | 'phone' | 'iban' | 'card' | 'it_tax_code' | 'fr_social_security'
-export const AUTO_KINDS: AutoKind[] = ['email', 'phone', 'iban', 'card', 'it_tax_code', 'fr_social_security']
+export type AutoKind = 'email' | 'phone' | 'iban' | 'card' | 'personal_id' | 'address'
+export const AUTO_KINDS: AutoKind[] = ['email', 'phone', 'iban', 'card', 'personal_id', 'address']
 
 export interface Rule {
   id: string

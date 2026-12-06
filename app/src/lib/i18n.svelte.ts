@@ -76,8 +76,8 @@ const en = {
   auto_phone: 'Phone numbers',
   auto_iban: 'IBAN',
   auto_card: 'Card numbers',
-  auto_it_tax_code: 'Italian tax code (codice fiscale)',
-  auto_fr_social_security: 'French social security number',
+  auto_personal_id: 'ID and tax numbers',
+  auto_address: 'Addresses',
 
   kind_PERSON: 'Person',
   kind_COMPANY: 'Company',
@@ -208,8 +208,8 @@ const it: Dict = {
   auto_phone: 'Numeri di telefono',
   auto_iban: 'IBAN',
   auto_card: 'Numeri di carta',
-  auto_it_tax_code: 'Codice fiscale',
-  auto_fr_social_security: 'Numéro de sécurité sociale (Francia)',
+  auto_personal_id: 'Codici identificativi e fiscali',
+  auto_address: 'Indirizzi',
 
   kind_PERSON: 'Persona',
   kind_COMPANY: 'Azienda',
@@ -337,8 +337,8 @@ const fr: Dict = {
   auto_phone: 'Numéros de téléphone',
   auto_iban: 'IBAN',
   auto_card: 'Numéros de carte',
-  auto_it_tax_code: 'Code fiscal italien (codice fiscale)',
-  auto_fr_social_security: 'Numéro de sécurité sociale',
+  auto_personal_id: 'Numéros d’identité et fiscaux',
+  auto_address: 'Adresses postales',
 
   kind_PERSON: 'Personne',
   kind_COMPANY: 'Entreprise',

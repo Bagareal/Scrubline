@@ -74,7 +74,7 @@ fn pdf_contract_is_fully_redacted() {
     );
     assert!(l.iter().any(|x| x.starts_with("IBAN_1=")), "{l:#?}");
     assert!(l.iter().any(|x| x.starts_with("PHONE_1=")), "{l:#?}");
-    assert!(l.iter().any(|x| x.starts_with("TAX_CODE_1=")), "{l:#?}");
+    assert!(l.iter().any(|x| x.starts_with("ID_NUMBER_1=")), "{l:#?}");
     // The form field value was baked into the page and found too.
     assert!(
         findings.iter().filter(|f| f.text == "Mario Rossi").count() >= 2,
@@ -97,7 +97,7 @@ fn pdf_contract_is_fully_redacted() {
     ] {
         assert!(!text.contains(gone), "'{gone}' still readable:\n{text}");
     }
-    for label in ["PERSON_1", "PERSON_2", "EMAIL_1", "IBAN_1", "TAX_CODE_1"] {
+    for label in ["PERSON_1", "PERSON_2", "EMAIL_1", "IBAN_1", "ID_NUMBER_1"] {
         assert!(text.contains(label), "label {label} missing:\n{text}");
     }
     // Words that only look similar stay.

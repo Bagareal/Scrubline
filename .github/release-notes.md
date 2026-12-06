@@ -1,4 +1,4 @@
-Scrubline removes the words you choose (and e-mails, phone numbers, IBANs, card numbers, tax codes) from PDFs, Word files, scans and photos, for real, and writes a label such as `PERSON_1` in their place. Everything stays on your device.
+Scrubline removes the words you choose (and e-mails, phone numbers, IBANs, card numbers, ID numbers, addresses) from PDFs, Word files, scans and photos, for real, and writes a label such as `PERSON_1` in their place. Everything stays on your device.
 
 ## Which file do I need?
 
