@@ -3,7 +3,7 @@
   import { open as openDialog } from '@tauri-apps/plugin-dialog'
   import { api, type Entry, type Opened } from '../lib/api'
   import { i18n, t } from '../lib/i18n.svelte'
-  import { canShare, confirmAsk, pickFile, readFile, safeFileName, shareOrSave, showError, ui } from '../lib/ui.svelte'
+  import { canShare, confirmAsk, pickFile, safeFileName, shareOrSave, showError, ui } from '../lib/ui.svelte'
   import Icon from '../lib/Icon.svelte'
 
   let { pinSet, onOpened, onLock }: { pinSet: boolean; onOpened: (o: Opened) => void; onLock: () => void } =
@@ -24,7 +24,7 @@
   let loading = $state<'' | 'open'>('')
   let selected = $state<Entry | null>(null)
   let renaming = $state(false)
-  let scanPages = $state<Uint8Array[]>([])
+  let scanPages = $state<File[]>([])
   let scanning = $state(false)
   let newName = $state('')
 
@@ -55,8 +55,7 @@
     if (ui.platform === 'android') {
       const file = await pickFile('.pdf,.docx,image/*')
       if (!file) return
-      const bytes = await readFile(file)
-      opening = () => api.openDocument(bytes, file.name)
+      opening = () => api.openDocument(file)
     } else {
       const path = await openDialog({ multiple: false, directory: false, filters: [{ name: 'Documents', extensions: EXTENSIONS }] })
       if (typeof path !== 'string') return
@@ -76,7 +75,7 @@
   // Camera scan (Android): one photo per page, then all pages go to OCR together.
   async function shootPage() {
     const file = await pickFile('image/*', true)
-    if (file) scanPages = [...scanPages, await readFile(file)]
+    if (file) scanPages = [...scanPages, file]
     scanning = scanPages.length > 0
   }
 

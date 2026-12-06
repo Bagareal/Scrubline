@@ -82,7 +82,15 @@ export interface Finalized {
   leftovers: string[]
 }
 
-const enc = (s: string) => encodeURIComponent(s)
+/** Files travel to the app as base64 text (works the same on every platform). */
+export function toBase64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',', 2)[1] ?? '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
 
 export const api = {
   appInfo: () => invoke<AppInfo>('app_info'),
@@ -95,18 +103,10 @@ export const api = {
   getSettings: () => invoke<Settings>('get_settings'),
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
 
-  openDocument: (bytes: Uint8Array, fileName: string) =>
-    invoke<Opened>('open_document', bytes, { headers: { 'x-file-name': enc(fileName) } }),
-  openScan: (pages: Uint8Array[]) => {
-    const total = pages.reduce((n, p) => n + p.length, 0)
-    const body = new Uint8Array(total)
-    let at = 0
-    for (const p of pages) {
-      body.set(p, at)
-      at += p.length
-    }
-    return invoke<Opened>('open_scan', body, { headers: { 'x-sizes': pages.map((p) => p.length).join(',') } })
-  },
+  openDocument: async (file: File) =>
+    invoke<Opened>('open_document', { name: file.name, data: await toBase64(file) }),
+  openScan: async (pages: File[]) =>
+    invoke<Opened>('open_scan', { pages: await Promise.all(pages.map(toBase64)) }),
   openDocumentPath: (path: string) => invoke<Opened>('open_document_path', { path }),
   renderPage: (session: string, page: number, scale: number) =>
     invoke<RenderedPage>('render_page', { session, page, scale }),
@@ -124,12 +124,12 @@ export const api = {
   exportDocument: (id: string, dest: string | null) => invoke<string>('export_document', { id, dest }),
 
   backupExport: (password: string, dest: string | null) => invoke<string>('backup_export', { password, dest }),
-  backupImport: (bytes: Uint8Array, password: string) =>
-    invoke<number>('backup_import', bytes, { headers: { 'x-password': enc(password) } }),
+  backupImport: async (file: File, password: string) =>
+    invoke<number>('backup_import', { data: await toBase64(file), password }),
   settingsExport: (password: string, dest: string | null) =>
     invoke<string>('settings_export', { password, dest }),
-  settingsImport: (bytes: Uint8Array, password: string) =>
-    invoke<void>('settings_import', bytes, { headers: { 'x-password': enc(password) } }),
+  settingsImport: async (file: File, password: string) =>
+    invoke<void>('settings_import', { data: await toBase64(file), password }),
 }
 
 export function newId(): string {

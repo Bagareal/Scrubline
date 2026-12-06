@@ -59,11 +59,6 @@ export async function shareOrSave(
   }
 }
 
-/** Reads a file picked with an <input type="file">. */
-export async function readFile(file: File): Promise<Uint8Array> {
-  return new Uint8Array(await file.arrayBuffer())
-}
-
 /** `camera` opens the back camera directly instead of the file picker (phones). */
 export function pickFile(accept: string, camera = false): Promise<File | null> {
   return new Promise((resolve) => {

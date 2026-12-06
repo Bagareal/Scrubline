@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import { getVersion } from '@tauri-apps/api/app'
   import { openUrl } from '@tauri-apps/plugin-opener'
   import { api, type Prefs } from '../lib/api'
   import { i18n, LANGUAGES, t } from '../lib/i18n.svelte'
-  import { pickFile, readFile, shareOrSave, showError, toast, ui } from '../lib/ui.svelte'
+  import { pickFile, shareOrSave, showError, toast, ui } from '../lib/ui.svelte'
 
   let { prefs, onChanged }: { prefs: Prefs; onChanged: () => void } = $props()
 
@@ -15,6 +17,10 @@
   let importFile = $state<File | null>(null)
 
   const REPO = 'https://github.com/Bagareal/scrubline'
+  let version = $state('')
+  onMount(() => {
+    getVersion().then((v) => (version = v)).catch(() => {})
+  })
   const needsRepeat = $derived(mode === 'pin' || mode === 'export-backup' || mode === 'export-words')
   const isPin = $derived(mode === 'pin')
 
@@ -77,10 +83,10 @@
         const pw = first
         await shareOrSave((dest) => api.settingsExport(pw, dest), 'Scrubline word list.scrubline-words', 'application/octet-stream')
       } else if (mode === 'import-backup' && importFile) {
-        const n = await api.backupImport(await readFile(importFile), first)
+        const n = await api.backupImport(importFile, first)
         toast(t('imported', { n }))
       } else if (mode === 'import-words' && importFile) {
-        await api.settingsImport(await readFile(importFile), first)
+        await api.settingsImport(importFile, first)
         toast(t('wordsImported'))
       }
       mode = null
@@ -154,6 +160,7 @@
     <h2 class="section-title">{t('about')}</h2>
     <p class="muted">{t('aboutText')}</p>
     <p class="muted">{t('license')}</p>
+    {#if version}<p class="muted">{t('version', { v: version })}</p>{/if}
     <button class="credit" onclick={() => openUrl(REPO)}>
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"
         ><path

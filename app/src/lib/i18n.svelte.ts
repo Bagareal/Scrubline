@@ -118,6 +118,7 @@ const en = {
   about: 'About',
   aboutText: 'Everything happens on this device. Nothing is sent anywhere.',
   license: 'Free software, AGPL-3.0 license.',
+  version: 'Version {v}',
 
   unlockTitle: 'Scrubline is locked',
   enterPin: 'Enter your PIN',
@@ -248,6 +249,7 @@ const it: Dict = {
   about: 'Informazioni',
   aboutText: 'Tutto avviene su questo dispositivo. Niente viene inviato da nessuna parte.',
   license: 'Software libero, licenza AGPL-3.0.',
+  version: 'Versione {v}',
 
   unlockTitle: 'Scrubline è bloccata',
   enterPin: 'Inserisci il PIN',
@@ -375,6 +377,7 @@ const fr: Dict = {
   about: 'À propos',
   aboutText: 'Tout se passe sur cet appareil. Rien n’est envoyé nulle part.',
   license: 'Logiciel libre, licence AGPL-3.0.',
+  version: 'Version {v}',
 
   unlockTitle: 'Scrubline est verrouillée',
   enterPin: 'Saisissez votre PIN',

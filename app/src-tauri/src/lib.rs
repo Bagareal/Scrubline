@@ -9,7 +9,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use store::{Entry, Prefs, Settings, Store};
-use tauri::ipc::Request;
 use tauri::{Manager, State};
 
 /// OCR language files built into the app, written to the data folder on first run.
@@ -72,39 +71,11 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-fn header(request: &Request<'_>, name: &str) -> String {
-    request
-        .headers()
-        .get(name)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| urlencoding_decode(v))
-        .unwrap_or_default()
-}
-
-/// Header values are sent percent-encoded so names with accents survive.
-fn urlencoding_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn body(request: &Request<'_>) -> CmdResult<Vec<u8>> {
-    match request.body() {
-        tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.clone()),
-        _ => Err("expected file bytes".into()),
-    }
+/// Files come from the interface as base64 text. Raw byte transfers are not
+/// supported the same way on every platform (on Android they arrive as JSON).
+fn decode(data: &str) -> CmdResult<Vec<u8>> {
+    B64.decode(data.trim())
+        .map_err(|_| "could not read the file".to_string())
 }
 
 fn now() -> u64 {
@@ -221,33 +192,27 @@ fn scan_options(state: &AppState) -> CmdResult<ScanOptions> {
     })
 }
 
-/// Receives the file bytes (header `x-file-name`), prepares the working PDF
-/// and finds what to redact.
+/// Receives a picked file (base64), prepares the working PDF and finds what to redact.
 #[tauri::command]
-async fn open_document(state: State<'_, AppState>, request: Request<'_>) -> CmdResult<Opened> {
-    let name = header(&request, "x-file-name");
-    let bytes = body(&request)?;
+async fn open_document(
+    state: State<'_, AppState>,
+    name: String,
+    data: String,
+) -> CmdResult<Opened> {
+    let bytes = decode(&data)?;
     open_bytes(&state, bytes, name).await
 }
 
-/// Pages photographed with the camera: all photos in one body, their sizes
-/// in the `x-sizes` header (comma separated). They become one document.
+/// Pages photographed with the camera (base64 each). They become one document.
 #[tauri::command]
-async fn open_scan(state: State<'_, AppState>, request: Request<'_>) -> CmdResult<Opened> {
-    let sizes: Vec<usize> = header(&request, "x-sizes")
-        .split(',')
-        .filter_map(|n| n.trim().parse().ok())
-        .collect();
-    let bytes = body(&request)?;
-    if sizes.is_empty() || sizes.iter().sum::<usize>() != bytes.len() {
+async fn open_scan(state: State<'_, AppState>, pages: Vec<String>) -> CmdResult<Opened> {
+    if pages.is_empty() {
         return Err("no pages".into());
     }
-    let mut pages = Vec::with_capacity(sizes.len());
-    let mut at = 0;
-    for n in sizes {
-        pages.push(bytes[at..at + n].to_vec());
-        at += n;
-    }
+    let pages = pages
+        .iter()
+        .map(|p| decode(p))
+        .collect::<CmdResult<Vec<_>>>()?;
     let opts = scan_options(&state)?;
     let (prepared, findings) = tauri::async_runtime::spawn_blocking(move || {
         let named: Vec<(&[u8], &str)> = pages.iter().map(|p| (p.as_slice(), "page.jpg")).collect();
@@ -571,9 +536,8 @@ fn backup_export(
 }
 
 #[tauri::command]
-fn backup_import(state: State<'_, AppState>, request: Request<'_>) -> CmdResult<usize> {
-    let password = header(&request, "x-password");
-    let bytes = body(&request)?;
+fn backup_import(state: State<'_, AppState>, data: String, password: String) -> CmdResult<usize> {
+    let bytes = decode(&data)?;
     state.store()?.import_backup(&bytes, &password).map_err(err)
 }
 
@@ -588,9 +552,8 @@ fn settings_export(
 }
 
 #[tauri::command]
-fn settings_import(state: State<'_, AppState>, request: Request<'_>) -> CmdResult<()> {
-    let password = header(&request, "x-password");
-    let bytes = body(&request)?;
+fn settings_import(state: State<'_, AppState>, data: String, password: String) -> CmdResult<()> {
+    let bytes = decode(&data)?;
     state
         .store()?
         .import_settings(&bytes, &password)
