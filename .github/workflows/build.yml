@@ -129,7 +129,7 @@ jobs:
           mkdir -p out
           APK=$(find app/src-tauri/gen/android -name "*-release-unsigned.apk" | head -1)
           "$BT/zipalign" -f -p 4 "$APK" aligned.apk
-          "$BT/apksigner" sign --ks release.jks --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \
+          "$BT/apksigner" sign --v4-signing-enabled false --ks release.jks --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \
             --out out/Scrubline-android.apk aligned.apk
           "$BT/apksigner" verify out/Scrubline-android.apk
           rm -f release.jks
