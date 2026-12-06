@@ -314,6 +314,10 @@ pub fn find_text(
     Ok(out)
 }
 
+pub fn page_count(pdf: &[u8]) -> Result<u32, Error> {
+    Ok(Document::from_bytes(pdf, "pdf")?.page_count()? as u32)
+}
+
 /// Renders one page as PNG for the review screen. `scale` 1.0 = 72 dpi.
 pub fn render_page_png(pdf: &[u8], page_no: u32, scale: f32) -> Result<(Vec<u8>, f32, f32), Error> {
     let doc = Document::from_bytes(pdf, "pdf")?;
