@@ -193,3 +193,29 @@ fn scanned_pdf_is_detected_and_redacted() {
     let text = all_text(&out.pdf);
     assert!(!text.contains("Rossi"), "{text}");
 }
+
+#[test]
+fn camera_pages_become_one_document() {
+    let opts = ocr_options();
+    let png = fixture("scan.png");
+    let jpg = fixture("photo.jpg");
+    let prepared =
+        scrubline_core::prepare_images(&[(&png, "page1.png"), (&jpg, "page2.jpg")], &opts).unwrap();
+    assert!(prepared.ocr_used);
+    assert_eq!(prepared.page_count, 2);
+    let findings = scan(&prepared.pdf, &opts, true).unwrap();
+    for page in 0..2 {
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.page == page && f.label == "PERSON_1"),
+            "page {page}: {:#?}",
+            labels(&findings)
+        );
+    }
+    let out = redact(&prepared.pdf, &findings).unwrap();
+    assert!(out.leftovers.is_empty(), "{:?}", out.leftovers);
+    save_output("camera.pdf", &out.pdf);
+    // Big photos are scaled to page size, so the file stays small.
+    assert!(out.pdf.len() < 3_000_000, "{} bytes", out.pdf.len());
+}

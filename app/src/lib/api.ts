@@ -97,6 +97,16 @@ export const api = {
 
   openDocument: (bytes: Uint8Array, fileName: string) =>
     invoke<Opened>('open_document', bytes, { headers: { 'x-file-name': enc(fileName) } }),
+  openScan: (pages: Uint8Array[]) => {
+    const total = pages.reduce((n, p) => n + p.length, 0)
+    const body = new Uint8Array(total)
+    let at = 0
+    for (const p of pages) {
+      body.set(p, at)
+      at += p.length
+    }
+    return invoke<Opened>('open_scan', body, { headers: { 'x-sizes': pages.map((p) => p.length).join(',') } })
+  },
   openDocumentPath: (path: string) => invoke<Opened>('open_document_path', { path }),
   renderPage: (session: string, page: number, scale: number) =>
     invoke<RenderedPage>('render_page', { session, page, scale }),

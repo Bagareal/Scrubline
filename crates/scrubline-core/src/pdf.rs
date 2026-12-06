@@ -91,17 +91,24 @@ pub fn prepare(bytes: &[u8], file_name: &str, opts: &ScanOptions) -> Result<Prep
             let pdf = doc.convert_to_pdf(0, -1, 0)?;
             finish_prepared(pdf_to_bytes(&pdf)?, false)
         }
-        InputKind::Image => {
-            let magic = Path::new(file_name)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("png")
-                .to_ascii_lowercase();
-            let doc = Document::from_bytes(bytes, &magic)?;
-            let ocr = ocr_document(&doc, opts)?;
-            finish_prepared(ocr, true)
-        }
+        InputKind::Image => prepare_images(&[(bytes, file_name)], opts),
     }
+}
+
+/// Several photos (for example pages scanned with the phone camera) become
+/// one PDF, one page per photo, read with OCR.
+pub fn prepare_images(images: &[(&[u8], &str)], opts: &ScanOptions) -> Result<Prepared, Error> {
+    let mut docs = Vec::with_capacity(images.len());
+    for (bytes, name) in images {
+        let magic = Path::new(name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("jpg")
+            .to_ascii_lowercase();
+        docs.push(Document::from_bytes(bytes, &magic)?);
+    }
+    let ocr = ocr_documents(&docs, opts)?;
+    finish_prepared(ocr, true)
 }
 
 fn finish_prepared(pdf: Vec<u8>, ocr_used: bool) -> Result<Prepared, Error> {
@@ -132,6 +139,15 @@ fn looks_scanned(pdf: &[u8]) -> Result<bool, Error> {
 /// Renders every page and runs OCR on it. The result is an image per page with
 /// an invisible text layer on top, so the text can be found, removed and read.
 fn ocr_document(doc: &Document, opts: &ScanOptions) -> Result<Vec<u8>, Error> {
+    ocr_documents(std::slice::from_ref(doc), opts)
+}
+
+/// Longest side of a page after scaling, in points (A4 is 842). Phone photos
+/// report huge page sizes; rendering them at OCR resolution would need
+/// gigabytes, and the text would not be read any better.
+const MAX_PAGE_SIDE: f32 = 842.0;
+
+fn ocr_documents(docs: &[Document], opts: &ScanOptions) -> Result<Vec<u8>, Error> {
     // Leptonica (used by the OCR) refuses to run on two threads at once.
     static OCR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = OCR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -145,12 +161,22 @@ fn ocr_document(doc: &Document, opts: &ScanOptions) -> Result<Vec<u8>, Error> {
     }
     {
         let mut writer = DocumentWriter::with_ocr(out.0.to_str().unwrap_or_default(), &options)?;
-        for page in doc.pages()? {
-            let page = page?;
-            let bounds = page.bounds()?;
-            let device = writer.begin_page(bounds)?;
-            page.run(&device, &Matrix::IDENTITY)?;
-            writer.end_page(device)?;
+        for doc in docs {
+            for page in doc.pages()? {
+                let page = page?;
+                let b = page.bounds()?;
+                let longest = b.width().max(b.height());
+                let s = if longest > MAX_PAGE_SIDE {
+                    MAX_PAGE_SIDE / longest
+                } else {
+                    1.0
+                };
+                let device =
+                    writer.begin_page(Rect::new(0.0, 0.0, b.width() * s, b.height() * s))?;
+                let ctm = Matrix::new(s, 0.0, 0.0, s, -b.x0 * s, -b.y0 * s);
+                page.run(&device, &ctm)?;
+                writer.end_page(device)?;
+            }
         }
         // Dropping the writer closes it and flushes the file.
     }

@@ -230,6 +230,53 @@ async fn open_document(state: State<'_, AppState>, request: Request<'_>) -> CmdR
     open_bytes(&state, bytes, name).await
 }
 
+/// Pages photographed with the camera: all photos in one body, their sizes
+/// in the `x-sizes` header (comma separated). They become one document.
+#[tauri::command]
+async fn open_scan(state: State<'_, AppState>, request: Request<'_>) -> CmdResult<Opened> {
+    let sizes: Vec<usize> = header(&request, "x-sizes")
+        .split(',')
+        .filter_map(|n| n.trim().parse().ok())
+        .collect();
+    let bytes = body(&request)?;
+    if sizes.is_empty() || sizes.iter().sum::<usize>() != bytes.len() {
+        return Err("no pages".into());
+    }
+    let mut pages = Vec::with_capacity(sizes.len());
+    let mut at = 0;
+    for n in sizes {
+        pages.push(bytes[at..at + n].to_vec());
+        at += n;
+    }
+    let opts = scan_options(&state)?;
+    let (prepared, findings) = tauri::async_runtime::spawn_blocking(move || {
+        let named: Vec<(&[u8], &str)> = pages.iter().map(|p| (p.as_slice(), "page.jpg")).collect();
+        let prepared = scrubline_core::prepare_images(&named, &opts)?;
+        let findings = scrubline_core::scan(&prepared.pdf, &opts, true)?;
+        Ok::<_, scrubline_core::Error>((prepared, findings))
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let pages = prepared.page_count;
+    state.sessions.lock().unwrap().insert(
+        id.clone(),
+        Session {
+            pdf: prepared.pdf,
+            ocr: true,
+            source: "scan".into(),
+        },
+    );
+    Ok(Opened {
+        session: id,
+        name: "Scan".into(),
+        pages,
+        ocr: true,
+        findings,
+    })
+}
+
 /// Desktop: the file is picked with the system dialog and read here.
 #[tauri::command]
 async fn open_document_path(state: State<'_, AppState>, path: String) -> CmdResult<Opened> {
@@ -628,6 +675,7 @@ pub fn run() {
             save_settings,
             open_document,
             open_document_path,
+            open_scan,
             render_page,
             add_text,
             add_area,

@@ -11,7 +11,9 @@ pub mod detect;
 mod pdf;
 
 pub use detect::{AutoKind, Rule, Source};
-pub use pdf::{find_text, page_count, prepare, redact, render_page_png, scan, InputKind};
+pub use pdf::{
+    find_text, page_count, prepare, prepare_images, redact, render_page_png, scan, InputKind,
+};
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

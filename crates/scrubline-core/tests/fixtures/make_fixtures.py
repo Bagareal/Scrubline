@@ -57,3 +57,6 @@ c = canvas.Canvas("scan.pdf", pagesize=A4)
 w, h = A4
 c.drawImage("scan.png", 0, h - h * 1200 / 2480, width=w, height=h * 1200 / 2480)
 c.save()
+
+# 4. A large phone-style photo (JPEG, no resolution info) of the same page.
+img.resize((4000, 1935)).save("photo.jpg", quality=85)

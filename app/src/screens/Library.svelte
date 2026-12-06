@@ -24,6 +24,8 @@
   let loading = $state<'' | 'open'>('')
   let selected = $state<Entry | null>(null)
   let renaming = $state(false)
+  let scanPages = $state<Uint8Array[]>([])
+  let scanning = $state(false)
   let newName = $state('')
 
   const visible = $derived(
@@ -63,6 +65,34 @@
     loading = 'open'
     try {
       const opened = await opening()
+      onOpened(opened)
+    } catch (e) {
+      showError(e)
+    } finally {
+      loading = ''
+    }
+  }
+
+  // Camera scan (Android): one photo per page, then all pages go to OCR together.
+  async function shootPage() {
+    const file = await pickFile('image/*', true)
+    if (file) scanPages = [...scanPages, await readFile(file)]
+    scanning = scanPages.length > 0
+  }
+
+  async function startScan() {
+    scanPages = []
+    await shootPage()
+  }
+
+  async function finishScan() {
+    const pages = scanPages
+    scanning = false
+    scanPages = []
+    loading = 'open'
+    try {
+      const opened = await api.openScan(pages)
+      opened.name = `${t('scan')} ${new Intl.DateTimeFormat(i18n.lang, { dateStyle: 'short', timeStyle: 'short' }).format(new Date())}`
       onOpened(opened)
     } catch (e) {
       showError(e)
@@ -140,7 +170,14 @@
       <h2 class="redact-title">{t('redactTitle')}</h2>
       <p class="muted">{t('redactHint')}</p>
     </div>
-    <button class="btn" onclick={choose} disabled={loading !== ''}>{t('chooseFile')}</button>
+    <div class="redact-buttons">
+      {#if ui.platform === 'android'}
+        <button class="btn ghost scan-btn" onclick={startScan} disabled={loading !== ''}>
+          <Icon name="camera" size={18} /> {t('scan')}
+        </button>
+      {/if}
+      <button class="btn" onclick={choose} disabled={loading !== ''}>{t('chooseFile')}</button>
+    </div>
   </section>
 
   <label class="field">
@@ -196,6 +233,21 @@
   </div>
 {/if}
 
+{#if scanning}
+  <div class="sheet-backdrop" role="presentation">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label={t('scanTitle')}>
+      <h2 class="sheet-title">{t('scanTitle')}</h2>
+      <p class="muted">{scanPages.length === 1 ? t('scanCountOne') : t('scanCount', { n: scanPages.length })}</p>
+      <p class="muted">{t('scanHint')}</p>
+      <button class="btn ghost scan-btn" onclick={shootPage}><Icon name="camera" size={18} /> {t('addPage')}</button>
+      <div class="actions">
+        <button class="btn ghost" onclick={() => ((scanning = false), (scanPages = []))}>{t('cancel')}</button>
+        <button class="btn" onclick={finishScan}>{t('done')}</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 {#if selected}
   <div class="sheet-backdrop" role="presentation" onclick={(ev) => ev.target === ev.currentTarget && closeSheet()}>
     <div class="sheet" role="dialog" aria-modal="true" aria-label={selected.name}>
@@ -237,10 +289,23 @@
   .redact {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 14px;
   }
+  .redact-buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .scan-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
   .redact-text {
-    flex: 1;
+    flex: 1 1 200px;
     min-width: 0;
   }
   .redact-title {

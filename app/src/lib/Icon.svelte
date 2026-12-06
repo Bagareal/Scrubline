@@ -3,7 +3,7 @@
   type Name =
     | 'lock' | 'search' | 'share' | 'grid' | 'list' | 'settings' | 'plus' | 'back'
     | 'more' | 'trash' | 'edit' | 'download' | 'box' | 'chevron-left' | 'chevron-right'
-    | 'check' | 'close' | 'fingerprint'
+    | 'check' | 'close' | 'fingerprint' | 'camera'
 
   let { name, size = 20 }: { name: Name; size?: number } = $props()
 </script>
@@ -44,6 +44,8 @@
     <path d="M5 12l5 5 9-10" />
   {:else if name === 'close'}
     <path d="M6 6l12 12M18 6L6 18" />
+  {:else if name === 'camera'}
+    <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13.5" r="3.5" />
   {:else if name === 'fingerprint'}
     <path d="M12 11v3a8 8 0 0 1-1.5 4.5" /><path d="M8.5 7.5A5 5 0 0 1 17 11v2a12 12 0 0 1-.8 4.3" />
     <path d="M5 9.5A8 8 0 0 1 19.5 8" /><path d="M7 12a5 5 0 0 1 .4-2" /><path d="M7 15v-3" />

@@ -1,6 +1,13 @@
 // Interface text in English (default), Italian and French.
 
 const en = {
+  scan: 'Scan',
+  scanTitle: 'Scan with the camera',
+  scanCount: '{n} pages photographed',
+  scanCountOne: '1 page photographed',
+  scanHint: 'Hold the phone straight above the page, in good light. Add as many pages as you need.',
+  addPage: 'Add page',
+  done: 'Done',
   library: 'Library',
   wordList: 'Word list',
   settings: 'Settings',
@@ -124,6 +131,13 @@ type Dict = typeof en
 export type Key = keyof Dict
 
 const it: Dict = {
+  scan: 'Scansiona',
+  scanTitle: 'Scansiona con la fotocamera',
+  scanCount: '{n} pagine fotografate',
+  scanCountOne: '1 pagina fotografata',
+  scanHint: 'Tieni il telefono dritto sopra il foglio, con buona luce. Aggiungi tutte le pagine che servono.',
+  addPage: 'Aggiungi pagina',
+  done: 'Fatto',
   library: 'Libreria',
   wordList: 'Parole',
   settings: 'Impostazioni',
@@ -244,6 +258,13 @@ const it: Dict = {
 }
 
 const fr: Dict = {
+  scan: 'Scanner',
+  scanTitle: 'Scanner avec l’appareil photo',
+  scanCount: '{n} pages photographiées',
+  scanCountOne: '1 page photographiée',
+  scanHint: 'Tenez le téléphone bien droit au-dessus de la page, avec une bonne lumière. Ajoutez autant de pages que nécessaire.',
+  addPage: 'Ajouter une page',
+  done: 'Terminé',
   library: 'Bibliothèque',
   wordList: 'Mots',
   settings: 'Réglages',
