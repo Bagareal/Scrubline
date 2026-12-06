@@ -119,6 +119,8 @@ export const api = {
   closeSession: (session: string) => invoke<void>('close_session', { session }),
 
   libraryList: () => invoke<Entry[]>('library_list'),
+  libraryRender: (id: string, page: number, scale: number) =>
+    invoke<RenderedPage>('library_render', { id, page, scale }),
   libraryRename: (id: string, name: string) => invoke<void>('library_rename', { id, name }),
   libraryDelete: (id: string) => invoke<void>('library_delete', { id }),
   exportDocument: (id: string, dest: string | null) => invoke<string>('export_document', { id, dest }),

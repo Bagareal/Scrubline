@@ -5,6 +5,7 @@
   import { i18n, t } from '../lib/i18n.svelte'
   import { canShare, confirmAsk, pickFile, safeFileName, shareOrSave, showError, ui } from '../lib/ui.svelte'
   import Icon from '../lib/Icon.svelte'
+  import Viewer from './Viewer.svelte'
 
   let { pinSet, onOpened, onLock }: { pinSet: boolean; onOpened: (o: Opened) => void; onLock: () => void } =
     $props()
@@ -23,6 +24,7 @@
   let filter = $state<Filter>('all')
   let loading = $state<'' | 'open'>('')
   let selected = $state<Entry | null>(null)
+  let viewing = $state<Entry | null>(null)
   let renaming = $state(false)
   let scanPages = $state<File[]>([])
   let scanning = $state(false)
@@ -126,6 +128,7 @@
     try {
       await api.libraryRename(selected.id, newName.trim())
       await load()
+      if (viewing) viewing = entries.find((x) => x.id === viewing!.id) ?? null
     } catch (e) {
       showError(e)
     }
@@ -138,6 +141,7 @@
     selected = null
     try {
       await api.libraryDelete(e.id)
+      if (viewing?.id === e.id) viewing = null
       await load()
     } catch (err) {
       showError(err)
@@ -150,6 +154,10 @@
   }
 </script>
 
+{#if viewing}
+  {@const v = viewing}
+  <Viewer entry={v} onBack={() => (viewing = null)} onShare={() => share(v)} onMore={() => (selected = v)} />
+{:else}
 <main class="screen">
   <header class="head">
     <div>
@@ -199,7 +207,7 @@
   <section>
     {#each visible as e (e.id)}
       <div class="row">
-        <button class="doc" onclick={() => (selected = e)} aria-label={e.name}>
+        <button class="doc" onclick={() => (viewing = e)} aria-label={e.name}>
           <span class="thumb" aria-hidden="true">
             <span></span><span class="r" style="width:55%"></span><span></span><span class="r" style="width:40%"></span>
           </span>
@@ -221,6 +229,7 @@
     {/each}
   </section>
 </main>
+{/if}
 
 {#if loading}
   <div class="sheet-backdrop busy" role="alert" aria-busy="true">

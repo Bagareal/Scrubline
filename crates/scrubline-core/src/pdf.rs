@@ -264,7 +264,7 @@ pub fn scan(pdf: &[u8], opts: &ScanOptions, ocr: bool) -> Result<Vec<Finding>, E
     for (page_no, page) in doc.pages()?.enumerate() {
         let page = page?;
         let (text, boxes) = page_text(&page)?;
-        for hit in find_hits(&text, &opts.rules, &opts.auto) {
+        for hit in find_hits(&text, &opts.rules, &opts.auto, ocr) {
             let rects = rects_for_range(&boxes, hit.start, hit.end, ocr);
             if rects.is_empty() {
                 continue;
@@ -309,31 +309,17 @@ pub fn find_text(
     needle: &str,
     ocr: bool,
 ) -> Result<Vec<(u32, String, Vec<RectF>)>, Error> {
-    let Some(re) = rule_regex(needle) else {
-        return Ok(Vec::new());
-    };
     let doc = Document::from_bytes(pdf, "pdf")?;
     let mut out = Vec::new();
     for (page_no, page) in doc.pages()?.enumerate() {
         let page = page?;
         let (text, boxes) = page_text(&page)?;
-        let byte_to_char: Vec<usize> = {
-            let mut v = vec![0; text.len() + 1];
-            let mut ci = 0;
-            for (bi, ch) in text.char_indices() {
-                for b in bi..bi + ch.len_utf8() {
-                    v[b] = ci;
-                }
-                ci += 1;
-            }
-            v[text.len()] = ci;
-            v
-        };
-        for m in re.find_iter(&text) {
-            let rects =
-                rects_for_range(&boxes, byte_to_char[m.start()], byte_to_char[m.end()], ocr);
+        let chars: Vec<char> = text.chars().collect();
+        for (start, end) in crate::detect::find_spans(&text, needle, ocr) {
+            let rects = rects_for_range(&boxes, start, end, ocr);
             if !rects.is_empty() {
-                out.push((page_no as u32, m.as_str().replace('\n', " "), rects));
+                let found: String = chars[start..end].iter().collect();
+                out.push((page_no as u32, found.replace('\n', " "), rects));
             }
         }
     }

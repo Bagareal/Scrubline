@@ -447,6 +447,29 @@ fn close_session(state: State<'_, AppState>, session: String) {
     state.sessions.lock().unwrap().remove(&session);
 }
 
+/// Renders one page of a document in the library, to look at it in the app.
+#[tauri::command]
+async fn library_render(
+    state: State<'_, AppState>,
+    id: String,
+    page: u32,
+    scale: f32,
+) -> CmdResult<RenderedPage> {
+    let pdf = state.store()?.document(&id).map_err(err)?;
+    let pdf = pdf.to_vec();
+    let (png, width, height) = tauri::async_runtime::spawn_blocking(move || {
+        scrubline_core::render_page_png(&pdf, page, scale.clamp(0.5, 4.0))
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)?;
+    Ok(RenderedPage {
+        png: B64.encode(png),
+        width,
+        height,
+    })
+}
+
 #[tauri::command]
 fn library_list(state: State<'_, AppState>) -> CmdResult<Vec<Entry>> {
     state.store()?.index().map_err(err)
@@ -653,6 +676,7 @@ pub fn run() {
             finalize,
             close_session,
             library_list,
+            library_render,
             library_rename,
             library_delete,
             export_document,
