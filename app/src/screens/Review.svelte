@@ -404,7 +404,7 @@
     position: absolute;
     padding: 0 2px;
     border: 0;
-    background: rgba(0, 0, 0, 0.88);
+    background: #000;
     color: #fff;
     font-size: 9px;
     line-height: 1;

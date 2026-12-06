@@ -2,7 +2,29 @@
 
 Local-first app to truly redact sensitive words from PDFs, Word files, scans and images before sharing them with AI tools or anyone else. Redacted text is removed from the file, not just covered. Nothing ever leaves your device.
 
-> Status: early development. The redaction engine works and is tested; the app (Android, Windows, macOS, Linux) is being built.
+> Status: first version. The redaction engine is tested on sample documents; the apps are new, please report problems in Issues.
+
+<p>
+  <img src="docs/screenshots/mobile-library.png" width="250" alt="Library on a phone">
+  <img src="docs/screenshots/mobile-review.png" width="250" alt="Checking a document before saving, on a phone">
+  <img src="docs/screenshots/mobile-words.png" width="250" alt="Word list on a phone">
+</p>
+
+![Checking a document before saving, on a computer](docs/screenshots/desktop-review.png)
+
+## Download
+
+Get the latest version from the [Releases page](https://github.com/Bagareal/scrubline/releases/latest):
+
+- **Android**: [Scrubline-android.apk](https://github.com/Bagareal/scrubline/releases/latest/download/Scrubline-android.apk)
+- **Windows**: the `setup.exe` installer, or `Scrubline-portable-windows-x64.exe` to run it without installing.
+- **macOS**: the `.dmg`, or the `portable` zip. `arm64` is for Macs with an Apple chip (M1 and later), `x64` for Intel Macs.
+- **Linux**: `.deb`, `.rpm` or `.AppImage`.
+
+The builds are not signed with paid certificates, so on first launch Windows and macOS show a warning about an unverified app:
+
+- Windows: *More info* > *Run anyway*.
+- macOS: right-click the app > *Open* > *Open*.
 
 ## What it does
 
@@ -22,14 +44,14 @@ Local-first app to truly redact sensitive words from PDFs, Word files, scans and
 - Fingerprint unlock (Android) is a convenience: the PIN is what encrypts.
 - A backup is a single file encrypted with a password you choose, to move the library to a new device.
 
-## Download
+## More screenshots
 
-Builds for Android (APK), Windows (installer and portable exe), macOS (dmg and portable zip, Apple Silicon and Intel) and Linux (deb, rpm, AppImage) are produced by GitHub Actions: open the latest run of the **Build** workflow and download the files under *Artifacts*.
+| | |
+| --- | --- |
+| ![Library](docs/screenshots/desktop-library.png) | ![Word list](docs/screenshots/desktop-words.png) |
+| ![Settings](docs/screenshots/desktop-settings.png) | <img src="docs/screenshots/mobile-settings.png" width="250" alt="Settings on a phone"> |
 
-The builds are not signed with paid certificates, so on first launch Windows and macOS show a warning about an unverified app:
-
-- Windows: *More info* > *Run anyway*.
-- macOS: right-click the app > *Open* > *Open*.
+The screenshots use fictional test documents.
 
 ## Project layout
 
