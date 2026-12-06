@@ -1,10 +1,11 @@
 name: Build
 
-# Run by hand (Actions > Build > Run workflow) or by pushing a tag like v0.1.0.
-# A tag also creates a draft release with every file attached.
+# Runs on every push to main (files under Actions > Build > Artifacts), by hand,
+# or on a tag like v0.1.0, which also creates a draft release with every file.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v*']
 
 jobs:
