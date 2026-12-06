@@ -41,6 +41,9 @@
     "category": "Utility",
     "shortDescription": "Redact sensitive words from documents, privately.",
     "copyright": "Copyright (c) 2026 Bagareal (github.com/Bagareal)",
-    "license": "AGPL-3.0-or-later"
+    "license": "AGPL-3.0-or-later",
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    }
   }
 }
