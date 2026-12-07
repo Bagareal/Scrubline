@@ -53,7 +53,8 @@ const ADDRESS_PATTERN: &str = concat!(
     // UK postcode: SW1A 1AA
     r"|\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b",
     // 75008 Paris, 20121 Milano
-    r"|\b\d{5}\s+\p{Lu}[\p{L}'\-]+(?:\s+\p{Lu}[\p{L}'\-]+){0,2}",
+    // The city may hold lower-case links: Champagne au Mont d'Or, Aix en Provence.
+    r"|\b\d{5}[ \t]+\p{Lu}[\p{L}'’\-]+(?:[ \t]+(?:(?:au|aux|sur|sous|en|les|le|la|du|de|des|di|del|della|dei|lès|lez)[ \t]+|[dl]['’])?\p{Lu}[\p{L}'’\-]+){0,5}",
 );
 
 impl AutoKind {
@@ -503,7 +504,9 @@ mod tests {
     fn ids_and_addresses() {
         let text = "SSN 078-05-1120, DNI 12345678Z, NIE X1234567L, wrong DNI 12345678A, \
                     Via Giuseppe Garibaldi, 15/A, 20121 Milano; 12 rue de la Paix, 75002 Paris; \
-                    221B Baker Street; Hauptstraße 5; Via Roma 12; paid 10000 Euro";
+                    221B Baker Street; Hauptstraße 5; Via Roma 12; paid 10000 Euro; \
+                    69410 Champagne au Mont d'Or, tel; 13100 Aix en Provence; 59000 Villeneuve-d'Ascq; \
+                    38000 Grenoble\nTotal";
         let hits = find_hits(text, &[], &[AutoKind::PersonalId, AutoKind::Address], false);
         let found: Vec<(&str, &str)> = hits.iter().map(|h| (h.kind.as_str(), h.text.as_str())).collect();
         for want in [
@@ -516,6 +519,10 @@ mod tests {
             ("ADDRESS", "221B Baker Street"),
             ("ADDRESS", "Hauptstraße 5"),
             ("ADDRESS", "Via Roma 12"),
+            ("ADDRESS", "69410 Champagne au Mont d'Or"),
+            ("ADDRESS", "13100 Aix en Provence"),
+            ("ADDRESS", "59000 Villeneuve-d'Ascq"),
+            ("ADDRESS", "38000 Grenoble"),
         ] {
             assert!(found.contains(&want), "missing {want:?} in {found:#?}");
         }
