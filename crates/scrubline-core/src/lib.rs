@@ -12,7 +12,8 @@ mod pdf;
 
 pub use detect::{AutoKind, Rule, Source};
 pub use pdf::{
-    find_text, page_count, prepare, prepare_images, redact, render_page_png, scan, InputKind,
+    find_text, page_count, prepare, prepare_images, redact, render_page_png, scan, to_markdown,
+    InputKind,
 };
 
 use serde::{Deserialize, Serialize};

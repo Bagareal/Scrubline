@@ -1,14 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { open as openDialog } from '@tauri-apps/plugin-dialog'
-  import { api, type Entry, type Opened } from '../lib/api'
+  import { api, type Assistant, type Entry, type Opened } from '../lib/api'
   import { i18n, t } from '../lib/i18n.svelte'
   import { canShare, confirmAsk, pickFile, safeFileName, shareOrSave, showError, ui } from '../lib/ui.svelte'
   import Icon from '../lib/Icon.svelte'
   import Viewer from './Viewer.svelte'
 
-  let { pinSet, onOpened, onLock }: { pinSet: boolean; onOpened: (o: Opened) => void; onLock: () => void } =
-    $props()
+  let {
+    pinSet,
+    assistants,
+    onOpened,
+    onLock,
+  }: { pinSet: boolean; assistants: Assistant[]; onOpened: (o: Opened) => void; onLock: () => void } = $props()
 
   type Filter = 'all' | 'pdf' | 'word' | 'scan' | 'image'
   const filters: { id: Filter; key: 'all' | 'pdf' | 'word' | 'scans' | 'images' }[] = [
@@ -156,7 +160,7 @@
 
 {#if viewing}
   {@const v = viewing}
-  <Viewer entry={v} onBack={() => (viewing = null)} onShare={() => share(v)} onMore={() => (selected = v)} />
+  <Viewer entry={v} {assistants} onBack={() => (viewing = null)} onShare={() => share(v)} onMore={() => (selected = v)} />
 {:else}
 <main class="screen">
   <header class="head">

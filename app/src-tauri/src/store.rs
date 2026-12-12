@@ -43,6 +43,17 @@ pub struct Prefs {
     pub language: String,
     pub pin_set: bool,
     pub biometric: bool,
+    /// Extra AI assistants offered next to "Open in Claude" (name and link with `{text}`).
+    #[serde(default)]
+    pub assistants: Vec<Assistant>,
+}
+
+/// An AI chat the redacted text can be opened in. `url` holds `{text}` where the text goes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Assistant {
+    pub id: String,
+    pub name: String,
+    pub url: String,
 }
 
 impl Default for Prefs {
@@ -51,6 +62,7 @@ impl Default for Prefs {
             language: "en".into(),
             pin_set: false,
             biometric: false,
+            assistants: Vec::new(),
         }
     }
 }

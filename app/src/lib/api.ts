@@ -49,10 +49,18 @@ export interface Entry {
   size: number
 }
 
+/** An AI chat the redacted text can be opened in. `url` holds `{text}` where the text goes. */
+export interface Assistant {
+  id: string
+  name: string
+  url: string
+}
+
 export interface Prefs {
   language: string
   pin_set: boolean
   biometric: boolean
+  assistants: Assistant[]
 }
 
 export type Platform = 'android' | 'macos' | 'windows' | 'linux'
@@ -100,6 +108,7 @@ export const api = {
   setPin: (pin: string) => invoke<void>('set_pin', { pin }),
   setBiometric: (on: boolean) => invoke<void>('set_biometric', { on }),
   setLanguage: (language: string) => invoke<void>('set_language', { language }),
+  setAssistants: (assistants: Assistant[]) => invoke<void>('set_assistants', { assistants }),
   getSettings: () => invoke<Settings>('get_settings'),
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
 
@@ -121,6 +130,7 @@ export const api = {
   libraryList: () => invoke<Entry[]>('library_list'),
   libraryRender: (id: string, page: number, scale: number) =>
     invoke<RenderedPage>('library_render', { id, page, scale }),
+  libraryMarkdown: (id: string) => invoke<string>('library_markdown', { id }),
   libraryRename: (id: string, name: string) => invoke<void>('library_rename', { id, name }),
   libraryDelete: (id: string) => invoke<void>('library_delete', { id }),
   exportDocument: (id: string, dest: string | null) => invoke<string>('export_document', { id, dest }),

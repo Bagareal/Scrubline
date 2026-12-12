@@ -35,10 +35,11 @@ The builds are not signed with paid certificates, so on first launch Windows and
 - Word files, scans and photos become PDFs; scans and photos go through OCR (English, Italian, French) first.
 - Also strips what could leak data without being visible: metadata (author, title...), comments, links, form fields, attachments, bookmarks, page thumbnails, scripts.
 - After redacting, the output is read back: if any removed text can still be found, the file is flagged.
+- Opens the redacted text in an AI chat: open a document in the library and tap **Copy text** (the text as Markdown, which an AI reads with far fewer tokens than a PDF) or **Open in Claude**, which opens a new chat with the text already in the message box, so you only press send. Documents of more than 3 pages can only be copied. In *Settings* > *AI assistants* you can switch on ChatGPT or Perplexity, or add any other assistant with its own link (it must start with `https://` and contain `{text}` where the text goes, for example `https://chatgpt.com/?q={text}`); a button appears for each one.
 
 ## Privacy
 
-- Nothing is sent over the network. The app makes no requests at all.
+- The app itself makes no network requests. The only way text leaves it is when you tap **Open in ...**: the redacted text (never the original) is put in a link and handed to your browser or app, which sends it to that assistant. **Copy text** keeps it on your device until you paste it.
 - The original file is only read, never stored.
 - The library, its names and the word list are encrypted on the device (XChaCha20-Poly1305). With a PIN set, the key is derived from the PIN (Argon2id): without the PIN the library cannot be decrypted. Without a PIN the files are still encrypted, but anyone using the device can open the app.
 - Fingerprint unlock (Android) is a convenience: the PIN is what encrypts.

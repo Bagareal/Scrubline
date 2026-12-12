@@ -330,6 +330,40 @@ pub fn page_count(pdf: &[u8]) -> Result<u32, Error> {
     Ok(Document::from_bytes(pdf, "pdf")?.page_count()? as u32)
 }
 
+/// The text of a PDF as Markdown, to paste into an AI chat: one paragraph per
+/// text block and, when there are several pages, a `## Page N` heading before each.
+/// Much smaller for an AI than the PDF itself, which it reads as text plus page images.
+pub fn to_markdown(pdf: &[u8]) -> Result<String, Error> {
+    let doc = Document::from_bytes(pdf, "pdf")?;
+    let several = doc.page_count()? > 1;
+    let mut out = String::new();
+    for (page_no, page) in doc.pages()?.enumerate() {
+        let tp = page?.to_text_page(TextPageFlags::PRESERVE_LIGATURES)?;
+        if several {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&format!("## Page {}\n\n", page_no + 1));
+        }
+        for block in tp.blocks() {
+            if block.r#type() != mupdf::text_page::TextBlockType::Text {
+                continue;
+            }
+            let lines: Vec<String> = block
+                .lines()
+                .map(|line| line.chars().filter_map(|ch| ch.char()).collect::<String>())
+                .map(|l| l.trim().to_owned())
+                .filter(|l| !l.is_empty())
+                .collect();
+            if !lines.is_empty() {
+                out.push_str(&lines.join(" "));
+                out.push_str("\n\n");
+            }
+        }
+    }
+    Ok(out.trim_end().to_owned() + "\n")
+}
+
 /// Renders one page as PNG for the review screen. `scale` 1.0 = 72 dpi.
 pub fn render_page_png(pdf: &[u8], page_no: u32, scale: f32) -> Result<(Vec<u8>, f32, f32), Error> {
     let doc = Document::from_bytes(pdf, "pdf")?;

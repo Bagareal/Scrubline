@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use store::{Entry, Prefs, Settings, Store};
+use store::{Assistant, Entry, Prefs, Settings, Store};
 use tauri::{Manager, State};
 
 /// OCR language files built into the app, written to the data folder on first run.
@@ -160,6 +160,14 @@ fn set_language(state: State<'_, AppState>, language: String) -> CmdResult<()> {
     let store = state.store()?;
     let mut prefs = store.prefs();
     prefs.language = language;
+    store.save_prefs(&prefs).map_err(err)
+}
+
+#[tauri::command]
+fn set_assistants(state: State<'_, AppState>, assistants: Vec<Assistant>) -> CmdResult<()> {
+    let store = state.store()?;
+    let mut prefs = store.prefs();
+    prefs.assistants = assistants;
     store.save_prefs(&prefs).map_err(err)
 }
 
@@ -470,6 +478,16 @@ async fn library_render(
     })
 }
 
+/// The text of a library document as Markdown, to copy or open in an AI chat.
+#[tauri::command]
+async fn library_markdown(state: State<'_, AppState>, id: String) -> CmdResult<String> {
+    let pdf = state.store()?.document(&id).map_err(err)?.to_vec();
+    tauri::async_runtime::spawn_blocking(move || scrubline_core::to_markdown(&pdf))
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
 #[tauri::command]
 fn library_list(state: State<'_, AppState>) -> CmdResult<Vec<Entry>> {
     state.store()?.index().map_err(err)
@@ -665,6 +683,7 @@ pub fn run() {
             set_pin,
             set_biometric,
             set_language,
+            set_assistants,
             get_settings,
             save_settings,
             open_document,
@@ -677,6 +696,7 @@ pub fn run() {
             close_session,
             library_list,
             library_render,
+            library_markdown,
             library_rename,
             library_delete,
             export_document,

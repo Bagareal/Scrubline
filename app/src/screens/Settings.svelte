@@ -2,9 +2,9 @@
   import { onMount } from 'svelte'
   import { getVersion } from '@tauri-apps/api/app'
   import { openUrl } from '@tauri-apps/plugin-opener'
-  import { api, type Prefs } from '../lib/api'
+  import { api, newId, type Assistant, type Prefs } from '../lib/api'
   import { i18n, LANGUAGES, t } from '../lib/i18n.svelte'
-  import { pickFile, shareOrSave, showError, toast, ui } from '../lib/ui.svelte'
+  import { ASSISTANT_PRESETS, pickFile, shareOrSave, showError, toast, ui } from '../lib/ui.svelte'
 
   let { prefs, onChanged }: { prefs: Prefs; onChanged: () => void } = $props()
 
@@ -45,6 +45,41 @@
   async function startImport(m: 'import-backup' | 'import-words') {
     const file = await pickFile(m === 'import-backup' ? '.scrubline' : '.scrubline-words')
     if (file) open(m, file)
+  }
+
+  const assistants = $derived(prefs.assistants ?? [])
+  const customAssistants = $derived(
+    assistants.filter((a) => !ASSISTANT_PRESETS.some((p) => p.id === a.id)),
+  )
+  let customName = $state('')
+  let customLink = $state('')
+  let customError = $state('')
+
+  async function saveAssistants(next: Assistant[]) {
+    try {
+      await api.setAssistants(next)
+      onChanged()
+    } catch (e) {
+      showError(e)
+    }
+  }
+
+  function togglePreset(preset: Assistant) {
+    const on = assistants.some((a) => a.id === preset.id)
+    saveAssistants(on ? assistants.filter((a) => a.id !== preset.id) : [...assistants, preset])
+  }
+
+  async function addCustom() {
+    customError = ''
+    const name = customName.trim()
+    const url = customLink.trim()
+    if (!name || !/^https:\/\/\S+$/.test(url) || !url.includes('{text}')) {
+      customError = t('assistantBadLink')
+      return
+    }
+    await saveAssistants([...assistants, { id: newId(), name, url }])
+    customName = ''
+    customLink = ''
   }
 
   async function removePin() {
@@ -117,6 +152,32 @@
         >
       {/each}
     </div>
+  </section>
+
+  <section class="block">
+    <h2 class="section-title">{t('assistants')}</h2>
+    <p class="muted">{t('assistantsHint')}</p>
+    {#each ASSISTANT_PRESETS as preset (preset.id)}
+      {@const on = assistants.some((a) => a.id === preset.id)}
+      <div class="row">
+        <div class="row-main"><div class="row-title">{preset.name}</div></div>
+        <button class="switch" role="switch" aria-checked={on} aria-label={preset.name} onclick={() => togglePreset(preset)}
+        ></button>
+      </div>
+    {/each}
+    {#each customAssistants as a (a.id)}
+      <div class="row">
+        <div class="row-main"><div class="row-title">{a.name}</div></div>
+        <button class="btn ghost danger" onclick={() => saveAssistants(assistants.filter((x) => x.id !== a.id))}>{t('delete')}</button>
+      </div>
+    {/each}
+    <form class="custom" onsubmit={(ev) => { ev.preventDefault(); addCustom() }}>
+      <input class="input" type="text" placeholder={t('assistantName')} aria-label={t('assistantName')} autocomplete="off" bind:value={customName} />
+      <input class="input" type="text" inputmode="url" placeholder="https://…?q={'{text}'}" aria-label={t('assistantLink')} autocomplete="off" bind:value={customLink} />
+      <p class="muted">{t('assistantLink')}</p>
+      {#if customError}<p class="error" role="alert">{customError}</p>{/if}
+      <button class="btn ghost" type="submit" disabled={!customName.trim() || !customLink.trim()}>{t('assistantAdd')}</button>
+    </form>
   </section>
 
   <section class="block">
@@ -243,6 +304,15 @@
     display: flex;
     gap: 10px;
     justify-content: flex-end;
+  }
+  .custom {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .custom .input {
+    width: 100%;
   }
   .error {
     color: var(--danger);

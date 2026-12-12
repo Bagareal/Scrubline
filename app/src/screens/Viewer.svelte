@@ -1,18 +1,51 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { api, type Entry, type RenderedPage } from '../lib/api'
+  import { api, type Assistant, type Entry, type RenderedPage } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
-  import { canShare, showError } from '../lib/ui.svelte'
+  import {
+    CLAUDE,
+    MAX_OPEN_PAGES,
+    canShare,
+    copyText,
+    openInAssistant,
+    showError,
+    toast,
+  } from '../lib/ui.svelte'
   import Icon from '../lib/Icon.svelte'
 
   let {
     entry,
+    assistants,
     onBack,
     onShare,
     onMore,
-  }: { entry: Entry; onBack: () => void; onShare: () => void; onMore: () => void } = $props()
+  }: {
+    entry: Entry
+    assistants: Assistant[]
+    onBack: () => void
+    onShare: () => void
+    onMore: () => void
+  } = $props()
 
   let pages = $state<RenderedPage[]>([])
+  const tooLong = $derived(entry.pages > MAX_OPEN_PAGES)
+
+  async function copy() {
+    try {
+      await copyText(await api.libraryMarkdown(entry.id))
+      toast(t('copied'))
+    } catch (e) {
+      showError(e)
+    }
+  }
+
+  async function openIn(assistant: Assistant) {
+    try {
+      await openInAssistant(assistant, await api.libraryMarkdown(entry.id))
+    } catch (e) {
+      showError(e)
+    }
+  }
 
   // Pages load one after the other, so the first one shows quickly.
   onMount(async () => {
@@ -36,6 +69,14 @@
     </button>
     <button class="icon-btn" aria-label={t('more')} onclick={onMore}><Icon name="more" /></button>
   </header>
+
+  <div class="actions">
+    <button class="btn ghost" onclick={copy}><Icon name="copy" size={16} /> {t('copyText')}</button>
+    {#each [CLAUDE, ...assistants] as a (a.id)}
+      <button class="btn" disabled={tooLong} onclick={() => openIn(a)}>{t('openIn', { name: a.name })}</button>
+    {/each}
+  </div>
+  {#if tooLong}<p class="muted hint">{t('tooLongHint', { n: MAX_OPEN_PAGES })}</p>{/if}
 
   <div class="pages">
     {#each pages as p, i}
@@ -66,6 +107,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .hint {
+    margin: 0 0 16px;
+    font-size: 13px;
   }
   .pages {
     display: flex;

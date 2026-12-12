@@ -46,7 +46,7 @@
     <Review opened={review} onClose={() => (review = null)} />
   {:else}
     {#if ui.screen === 'library'}
-      <Library pinSet={info.prefs.pin_set} onOpened={(o) => (review = o)} onLock={lockNow} />
+      <Library pinSet={info.prefs.pin_set} assistants={info.prefs.assistants ?? []} onOpened={(o) => (review = o)} onLock={lockNow} />
     {:else if ui.screen === 'words'}
       <Words />
     {:else}

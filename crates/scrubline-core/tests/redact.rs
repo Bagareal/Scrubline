@@ -219,3 +219,21 @@ fn camera_pages_become_one_document() {
     // Big photos are scaled to page size, so the file stays small.
     assert!(out.pdf.len() < 3_000_000, "{} bytes", out.pdf.len());
 }
+
+#[test]
+fn markdown_of_redacted_pdf_has_labels_and_no_removed_text() {
+    let opts = options();
+    let prepared = prepare(&fixture("contract.pdf"), "contract.pdf", &opts).unwrap();
+    let findings = scan(&prepared.pdf, &opts, prepared.ocr_used).unwrap();
+    let out = redact(&prepared.pdf, &findings).unwrap();
+
+    let md = scrubline_core::to_markdown(&out.pdf).unwrap();
+    assert!(md.starts_with("## Page 1"), "{md}");
+    assert!(md.contains("## Page 2"), "{md}");
+    for label in ["PERSON_1", "PERSON_2", "EMAIL_1", "IBAN_1"] {
+        assert!(md.contains(label), "label {label} missing:\n{md}");
+    }
+    for gone in ["Mario", "ROSSI", "Bianchi", "example.com"] {
+        assert!(!md.contains(gone), "'{gone}' still readable:\n{md}");
+    }
+}
