@@ -4,9 +4,9 @@
   import { t } from '../lib/i18n.svelte'
   import {
     CLAUDE,
-    MAX_OPEN_PAGES,
     canShare,
     copyText,
+    fitsInLink,
     openInAssistant,
     showError,
     toast,
@@ -28,11 +28,12 @@
   } = $props()
 
   let pages = $state<RenderedPage[]>([])
-  const tooLong = $derived(entry.pages > MAX_OPEN_PAGES)
+  let text = $state('')
+  const tooLong = $derived(text !== '' && !fitsInLink(CLAUDE, text))
 
   async function copy() {
     try {
-      await copyText(await api.libraryMarkdown(entry.id))
+      await copyText(text || (await api.libraryMarkdown(entry.id)))
       toast(t('copied'))
     } catch (e) {
       showError(e)
@@ -41,7 +42,7 @@
 
   async function openIn(assistant: Assistant) {
     try {
-      await openInAssistant(assistant, await api.libraryMarkdown(entry.id))
+      await openInAssistant(assistant, text)
     } catch (e) {
       showError(e)
     }
@@ -49,6 +50,7 @@
 
   // Pages load one after the other, so the first one shows quickly.
   onMount(async () => {
+    api.libraryMarkdown(entry.id).then((md) => (text = md)).catch(() => {})
     for (let p = 0; p < entry.pages; p++) {
       try {
         pages.push(await api.libraryRender(entry.id, p, 2))
@@ -73,10 +75,10 @@
   <div class="actions">
     <button class="btn ghost" onclick={copy}><Icon name="copy" size={16} /> {t('copyText')}</button>
     {#each [CLAUDE, ...assistants] as a (a.id)}
-      <button class="btn" disabled={tooLong} onclick={() => openIn(a)}>{t('openIn', { name: a.name })}</button>
+      <button class="btn" disabled={!text || !fitsInLink(a, text)} onclick={() => openIn(a)}>{t('openIn', { name: a.name })}</button>
     {/each}
   </div>
-  {#if tooLong}<p class="muted hint">{t('tooLongHint', { n: MAX_OPEN_PAGES })}</p>{/if}
+  {#if tooLong}<p class="muted hint">{t('tooLongHint')}</p>{/if}
 
   <div class="pages">
     {#each pages as p, i}

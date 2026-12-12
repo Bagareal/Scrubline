@@ -82,10 +82,8 @@ export function confirmAsk(message: string): Promise<boolean> {
   return ask(message, { title: 'Scrubline', kind: 'warning' }).catch(() => false)
 }
 
-/** Longer documents can only be copied: their text would not fit in a link. */
-export const MAX_OPEN_PAGES = 3
-/** Above this the link is not used (some systems refuse very long links): the text is copied instead. */
-const MAX_LINK_LENGTH = 12000
+/** Above this the link would be too long for some systems, so the text can only be copied. */
+export const MAX_LINK_LENGTH = 12000
 
 export const CLAUDE: Assistant = { id: 'claude', name: 'Claude', url: 'https://claude.ai/new?q={text}' }
 
@@ -111,14 +109,15 @@ export async function copyText(text: string) {
   }
 }
 
+function linkFor(assistant: Assistant, text: string): string {
+  return assistant.url.replace('{text}', encodeURIComponent(text))
+}
+
+export function fitsInLink(assistant: Assistant, text: string): boolean {
+  return linkFor(assistant, text).length <= MAX_LINK_LENGTH
+}
+
 /** Opens the assistant with the text already in the message box; the user only presses send. */
 export async function openInAssistant(assistant: Assistant, text: string) {
-  const link = assistant.url.replace('{text}', encodeURIComponent(text))
-  if (link.length <= MAX_LINK_LENGTH) {
-    await openUrl(link)
-    return
-  }
-  await copyText(text)
-  await openUrl(assistant.url.replace('{text}', ''))
-  toast(t('copiedPaste'))
+  await openUrl(linkFor(assistant, text))
 }
