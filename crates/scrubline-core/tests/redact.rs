@@ -2,7 +2,7 @@
 //! Each test runs the full flow (prepare, scan, redact) and then reads the
 //! output back to prove the redacted text is gone and the labels are there.
 
-use scrubline_core::{prepare, redact, scan, Finding, Rule, ScanOptions};
+use scrubline_core::{prepare, prepare_images_rotated, redact, scan, Finding, Rule, ScanOptions};
 use std::path::PathBuf;
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -236,4 +236,22 @@ fn markdown_of_redacted_pdf_has_labels_and_no_removed_text() {
     for gone in ["Mario", "ROSSI", "Bianchi", "example.com"] {
         assert!(!md.contains(gone), "'{gone}' still readable:\n{md}");
     }
+}
+
+#[test]
+fn sideways_photo_is_turned_upright_before_ocr() {
+    let opts = ocr_options();
+    // scan.png turned 90 degrees counter-clockwise: turning it clockwise fixes it.
+    let sideways = fixture("scan-sideways.png");
+    let prepared =
+        prepare_images_rotated(&[(sideways.as_slice(), "page.png")], &[90], &opts).unwrap();
+    let findings = scan(&prepared.pdf, &opts, true).unwrap();
+    let l = labels(&findings);
+    assert!(l.iter().any(|x| x.starts_with("PERSON_1=")), "{l:#?}");
+    assert!(l.iter().any(|x| x.starts_with("EMAIL_1=")), "{l:#?}");
+
+    // Without turning it, the OCR cannot read it the right way.
+    let flat = prepare_images_rotated(&[(sideways.as_slice(), "page.png")], &[], &opts).unwrap();
+    let flat_findings = scan(&flat.pdf, &opts, true).unwrap();
+    assert!(flat_findings.len() < findings.len(), "{:#?}", labels(&flat_findings));
 }

@@ -32,7 +32,7 @@ The builds are not signed with paid certificates, so on first launch Windows and
 - Writes a numbered label in place of each removed item, so an AI still understands the document: `PERSON_1`, `PERSON_2`, `EMAIL_1`, `IBAN_1`...
 - The same person always gets the same number across the whole document.
 - The rest of the text stays selectable.
-- Word files, scans and photos become PDFs; scans and photos go through OCR (English, Italian, French) first.
+- Word files, scans and photos become PDFs; scans and photos go through OCR (English, Italian, French) first. When scanning with the phone camera, each photo has rotate buttons, so a sideways page is turned upright before it is read.
 - Also strips what could leak data without being visible: metadata (author, title...), comments, links, form fields, attachments, bookmarks, page thumbnails, scripts.
 - After redacting, the output is read back: if any removed text can still be found, the file is flagged.
 - Opens the redacted text in an AI chat: open a document in the library and tap **Copy text** (the text as Markdown, which an AI reads with far fewer tokens than a PDF) or **Open in Claude**, which opens a new chat with the text already in the message box, so you only press send. When the text is too long to fit in a link (roughly more than 3 pages), the Open buttons are switched off and only Copy is available. In *Settings* > *AI assistants* you can switch on ChatGPT or Perplexity, or add any other assistant with its own link (it must start with `https://` and contain `{text}` where the text goes, for example `https://chatgpt.com/?q={text}`); a button appears for each one.

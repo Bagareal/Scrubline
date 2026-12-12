@@ -212,8 +212,13 @@ async fn open_document(
 }
 
 /// Pages photographed with the camera (base64 each). They become one document.
+/// `rotations` turns each page clockwise (0, 90, 180 or 270 degrees) before it is read.
 #[tauri::command]
-async fn open_scan(state: State<'_, AppState>, pages: Vec<String>) -> CmdResult<Opened> {
+async fn open_scan(
+    state: State<'_, AppState>,
+    pages: Vec<String>,
+    rotations: Vec<i32>,
+) -> CmdResult<Opened> {
     if pages.is_empty() {
         return Err("no pages".into());
     }
@@ -224,7 +229,7 @@ async fn open_scan(state: State<'_, AppState>, pages: Vec<String>) -> CmdResult<
     let opts = scan_options(&state)?;
     let (prepared, findings) = tauri::async_runtime::spawn_blocking(move || {
         let named: Vec<(&[u8], &str)> = pages.iter().map(|p| (p.as_slice(), "page.jpg")).collect();
-        let prepared = scrubline_core::prepare_images(&named, &opts)?;
+        let prepared = scrubline_core::prepare_images_rotated(&named, &rotations, &opts)?;
         let findings = scrubline_core::scan(&prepared.pdf, &opts, true)?;
         Ok::<_, scrubline_core::Error>((prepared, findings))
     })

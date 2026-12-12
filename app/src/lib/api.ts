@@ -114,8 +114,8 @@ export const api = {
 
   openDocument: async (file: File) =>
     invoke<Opened>('open_document', { name: file.name, data: await toBase64(file) }),
-  openScan: async (pages: File[]) =>
-    invoke<Opened>('open_scan', { pages: await Promise.all(pages.map(toBase64)) }),
+  openScan: async (pages: File[], rotations: number[]) =>
+    invoke<Opened>('open_scan', { pages: await Promise.all(pages.map(toBase64)), rotations }),
   openDocumentPath: (path: string) => invoke<Opened>('open_document_path', { path }),
   renderPage: (session: string, page: number, scale: number) =>
     invoke<RenderedPage>('render_page', { session, page, scale }),

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { open as openDialog } from '@tauri-apps/plugin-dialog'
-  import { api, type Assistant, type Entry, type Opened } from '../lib/api'
+  import { api, toBase64, type Assistant, type Entry, type Opened } from '../lib/api'
   import { i18n, t } from '../lib/i18n.svelte'
   import { canShare, confirmAsk, pickFile, safeFileName, shareOrSave, showError, ui } from '../lib/ui.svelte'
   import Icon from '../lib/Icon.svelte'
@@ -31,6 +31,9 @@
   let viewing = $state<Entry | null>(null)
   let renaming = $state(false)
   let scanPages = $state<File[]>([])
+  // Per photo: turn in degrees (clockwise) and a small picture to show it.
+  let scanRotations = $state<number[]>([])
+  let scanThumbs = $state<string[]>([])
   let scanning = $state(false)
   let newName = $state('')
 
@@ -81,22 +84,37 @@
   // Camera scan (Android): one photo per page, then all pages go to OCR together.
   async function shootPage() {
     const file = await pickFile('image/*', true)
-    if (file) scanPages = [...scanPages, file]
+    if (file) {
+      scanPages = [...scanPages, file]
+      scanRotations = [...scanRotations, 0]
+      scanThumbs = [...scanThumbs, `data:${file.type || 'image/jpeg'};base64,${await toBase64(file)}`]
+    }
     scanning = scanPages.length > 0
   }
 
-  async function startScan() {
+  function rotatePage(i: number, by: number) {
+    scanRotations = scanRotations.map((r, k) => (k === i ? (r + by + 360) % 360 : r))
+  }
+
+  function resetScan() {
+    scanning = false
     scanPages = []
+    scanRotations = []
+    scanThumbs = []
+  }
+
+  async function startScan() {
+    resetScan()
     await shootPage()
   }
 
   async function finishScan() {
     const pages = scanPages
-    scanning = false
-    scanPages = []
+    const rotations = scanRotations
+    resetScan()
     loading = 'open'
     try {
-      const opened = await api.openScan(pages)
+      const opened = await api.openScan(pages, rotations)
       opened.name = `${t('scan')} ${new Intl.DateTimeFormat(i18n.lang, { dateStyle: 'short', timeStyle: 'short' }).format(new Date())}`
       onOpened(opened)
     } catch (e) {
@@ -251,9 +269,22 @@
       <h2 class="sheet-title">{t('scanTitle')}</h2>
       <p class="muted">{scanPages.length === 1 ? t('scanCountOne') : t('scanCount', { n: scanPages.length })}</p>
       <p class="muted">{t('scanHint')}</p>
+      <div class="thumbs">
+        {#each scanThumbs as src, i}
+          <div class="thumb">
+            <div class="thumb-box">
+              <img {src} alt={t('pageOf', { p: i + 1, n: scanPages.length })} style={`transform: rotate(${scanRotations[i]}deg)`} />
+            </div>
+            <div class="thumb-actions">
+              <button class="icon-btn" aria-label={t('rotateLeft')} onclick={() => rotatePage(i, -90)}><Icon name="rotate-left" size={18} /></button>
+              <button class="icon-btn" aria-label={t('rotateRight')} onclick={() => rotatePage(i, 90)}><Icon name="rotate-right" size={18} /></button>
+            </div>
+          </div>
+        {/each}
+      </div>
       <button class="btn ghost scan-btn" onclick={shootPage}><Icon name="camera" size={18} /> {t('addPage')}</button>
       <div class="actions">
-        <button class="btn ghost" onclick={() => ((scanning = false), (scanPages = []))}>{t('cancel')}</button>
+        <button class="btn ghost" onclick={resetScan}>{t('cancel')}</button>
         <button class="btn" onclick={finishScan}>{t('done')}</button>
       </div>
     </div>
@@ -309,6 +340,36 @@
     gap: 8px;
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+  .thumbs {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .thumb {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .thumb-box {
+    width: 120px;
+    height: 120px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .thumb-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .thumb-actions {
+    display: flex;
+    gap: 8px;
   }
   .scan-btn {
     display: inline-flex;

@@ -98,6 +98,17 @@ pub fn prepare(bytes: &[u8], file_name: &str, opts: &ScanOptions) -> Result<Prep
 /// Several photos (for example pages scanned with the phone camera) become
 /// one PDF, one page per photo, read with OCR.
 pub fn prepare_images(images: &[(&[u8], &str)], opts: &ScanOptions) -> Result<Prepared, Error> {
+    prepare_images_rotated(images, &[], opts)
+}
+
+/// Like [`prepare_images`], turning each photo clockwise by the given degrees
+/// (0, 90, 180 or 270; photo `i` uses `rotations[i]`, missing entries mean 0)
+/// before the OCR reads it, so a sideways photo is read the right way up.
+pub fn prepare_images_rotated(
+    images: &[(&[u8], &str)],
+    rotations: &[i32],
+    opts: &ScanOptions,
+) -> Result<Prepared, Error> {
     let mut docs = Vec::with_capacity(images.len());
     for (bytes, name) in images {
         let magic = Path::new(name)
@@ -107,7 +118,7 @@ pub fn prepare_images(images: &[(&[u8], &str)], opts: &ScanOptions) -> Result<Pr
             .to_ascii_lowercase();
         docs.push(Document::from_bytes(bytes, &magic)?);
     }
-    let ocr = ocr_documents(&docs, opts)?;
+    let ocr = ocr_documents(&docs, rotations, opts)?;
     finish_prepared(ocr, true)
 }
 
@@ -139,7 +150,7 @@ fn looks_scanned(pdf: &[u8]) -> Result<bool, Error> {
 /// Renders every page and runs OCR on it. The result is an image per page with
 /// an invisible text layer on top, so the text can be found, removed and read.
 fn ocr_document(doc: &Document, opts: &ScanOptions) -> Result<Vec<u8>, Error> {
-    ocr_documents(std::slice::from_ref(doc), opts)
+    ocr_documents(std::slice::from_ref(doc), &[], opts)
 }
 
 /// Longest side of a page after scaling, in points (A4 is 842). Phone photos
@@ -147,7 +158,8 @@ fn ocr_document(doc: &Document, opts: &ScanOptions) -> Result<Vec<u8>, Error> {
 /// gigabytes, and the text would not be read any better.
 const MAX_PAGE_SIDE: f32 = 842.0;
 
-fn ocr_documents(docs: &[Document], opts: &ScanOptions) -> Result<Vec<u8>, Error> {
+/// `rotations[i]` turns every page of `docs[i]` clockwise by that many degrees.
+fn ocr_documents(docs: &[Document], rotations: &[i32], opts: &ScanOptions) -> Result<Vec<u8>, Error> {
     // Leptonica (used by the OCR) refuses to run on two threads at once.
     static OCR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = OCR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -161,7 +173,8 @@ fn ocr_documents(docs: &[Document], opts: &ScanOptions) -> Result<Vec<u8>, Error
     }
     {
         let mut writer = DocumentWriter::with_ocr(out.0.to_str().unwrap_or_default(), &options)?;
-        for doc in docs {
+        for (i, doc) in docs.iter().enumerate() {
+            let rotation = rotations.get(i).copied().unwrap_or(0).rem_euclid(360);
             for page in doc.pages()? {
                 let page = page?;
                 let b = page.bounds()?;
@@ -171,9 +184,30 @@ fn ocr_documents(docs: &[Document], opts: &ScanOptions) -> Result<Vec<u8>, Error
                 } else {
                     1.0
                 };
-                let device =
-                    writer.begin_page(Rect::new(0.0, 0.0, b.width() * s, b.height() * s))?;
-                let ctm = Matrix::new(s, 0.0, 0.0, s, -b.x0 * s, -b.y0 * s);
+                // Size of the new page and the matrix that moves the old page into it.
+                let (w, h, ctm) = match rotation {
+                    90 => (
+                        b.height() * s,
+                        b.width() * s,
+                        Matrix::new(0.0, s, -s, 0.0, s * b.y1, -s * b.x0),
+                    ),
+                    180 => (
+                        b.width() * s,
+                        b.height() * s,
+                        Matrix::new(-s, 0.0, 0.0, -s, s * b.x1, s * b.y1),
+                    ),
+                    270 => (
+                        b.height() * s,
+                        b.width() * s,
+                        Matrix::new(0.0, -s, s, 0.0, -s * b.y0, s * b.x1),
+                    ),
+                    _ => (
+                        b.width() * s,
+                        b.height() * s,
+                        Matrix::new(s, 0.0, 0.0, s, -b.x0 * s, -b.y0 * s),
+                    ),
+                };
+                let device = writer.begin_page(Rect::new(0.0, 0.0, w, h))?;
                 page.run(&device, &ctm)?;
                 writer.end_page(device)?;
             }

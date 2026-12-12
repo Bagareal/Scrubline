@@ -52,6 +52,7 @@ draw.text((150, 150), "Patient: Mario Rossi", fill="black", font=font)
 draw.text((150, 260), "Email: mario.rossi@example.com", fill="black", font=font)
 draw.text((150, 370), "Phone: +33 6 12 34 56 78", fill="black", font=font)
 img.save("scan.png")
+img.rotate(90, expand=True).save("scan-sideways.png")  # turned 90 degrees counter-clockwise
 
 c = canvas.Canvas("scan.pdf", pagesize=A4)
 w, h = A4
